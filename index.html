@@ -16034,7 +16034,15 @@ var PAGES=[[0,0],[1,1],[2,2],[3,3],
  [38,42],[43,45],[46,48],
  [49,52],[53,54],[55,58],
  [59,61],[62,66],[67,70],
- [71,73],[74,78],[79,83]];
+ [71,73],[74,78],[79,83],
+ [0,0],[1,2],[3,6],[7,9],[10,14],[15,17],[18,22],[23,23],
+ [24,25],[26,29],[30,31],[32,35],[36,39],[40,45],
+ [46,48],[49,52],[53,58],[59,62],[63,66],
+ [67,71],[72,75],[76,80],
+ [81,84],[85,87],[88,90],[91,93],
+ [94,96],[97,101],
+ [102,105],[106,110],[111,114],
+ [115,118],[119,121],[122,128],[129,135]];
 var BEATS=[
  {name:'青年预期',from:0,to:3,xt:[0],act:'mother'},
  {name:'秋天 · 烤红薯',from:4,to:11,xt:[1,30],act:'edit',walk:true},
@@ -16051,11 +16059,19 @@ var BEATS=[
  {name:'沉默与证明',from:61,to:63,xt:[12,13],act:'silence'},
  {name:'母亲问答',from:64,to:66,xt:[15,16,17],act:'mother'},
  {name:'墙与回望',from:67,to:69,xt:[36,37,38],act:'lookSew'},
- {name:'关系栏 · 寻人',from:70,to:72,xt:[31,32,33,34,35],act:'relation'}];
+ {name:'关系栏 · 寻人',from:70,to:72,xt:[31,32,33,34,35],act:'relation'},
+ {name:'行政关系栏',from:73,to:80,xt:[28],act:'relation'},
+ {name:'饭桌 · 照片',from:81,to:86,xt:[29],act:'photoFlip'},
+ {name:'母亲的人生',from:87,to:91,xt:[19,20],act:'askSilence'},
+ {name:'陌生人 · 秋天牵手',from:92,to:94,xt:[21,22],act:'hand',walk:true},
+ {name:'未来叩问',from:95,to:98,xt:[39,40],act:'mother'},
+ {name:'白桌关系栏',from:99,to:100,xt:[41],act:'relation'},
+ {name:'回头',from:101,to:103,xt:[42,43],act:'lookScenes'},
+ {name:'看着我 · 终问',from:104,to:107,xt:[45],act:'mother'}];
 window.__v5Pages=PAGES;window.__v5Beats=BEATS;
 function beatOfPage(p){for(var i=0;i<BEATS.length;i++)if(p>=BEATS[i].from&&p<=BEATS[i].to)return i;return BEATS.length-1}
-function actOfPage(p){return p>=47?2:1}
-var V={started:false,act:1,page:0,beat:0,toAct2Mine:false,toAct2Peer:false,finishedAct:0,relChoice:'',peerPage:0,peerAt:0,mode:'waiting',
+function actOfPage(p){return p>=73?3:(p>=47?2:1)}
+var V={started:false,act:1,page:0,beat:0,toAct2Mine:false,toAct2Peer:false,toAct3Mine:false,toAct3Peer:false,handMine:false,handPeer:false,flip:false,photoOpen:false,relDraft:'',earDone:false,finishedAct:0,relChoice:'',peerPage:0,peerAt:0,mode:'waiting',
  reveal:0,revealDone:false,pageAt:0,gestured:false,
  myReady:{},peerReady:{},parts:{},peerParts:{},
  mother:{},motherPeer:{},editSlow:false,gapPx:128,stepMs:460,letterEm:.02,
@@ -16072,6 +16088,8 @@ var css=document.createElement('style');css.textContent=[
 '#v5.on{display:block}',
 '#v5Bg{position:absolute;inset:-3%;background-size:cover;background-position:center;transition:transform 18s linear,opacity 1.2s ease;transform:scale(1.02)}',
 '#v5Bg.push{transform:scale(1.09)}',
+'#v5Bg.lookFade{animation:v5LookFade 1.25s ease both}',
+'@keyframes v5LookFade{from{opacity:.32}to{opacity:1}}',
 '#v5Shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(52% 46% at 82% 30%,rgba(255,190,90,.20),transparent 62%),linear-gradient(100deg,rgba(38,52,48,.42),transparent 46%,rgba(10,14,12,.30)),radial-gradient(90% 78% at 50% 44%,transparent 38%,rgba(2,4,6,.74))}',
 '.v5Perf{position:absolute;top:0;bottom:0;width:22px;pointer-events:none;opacity:.55;background-image:radial-gradient(circle at 50% 50%,rgba(236,228,212,.5) 3.2px,transparent 4px);background-size:22px 34px;background-repeat:repeat-y}',
 '#v5PerfL{left:4px}#v5PerfR{right:4px}',
@@ -16171,7 +16189,7 @@ function persistV(){
  if(!V.started||!MP.code||!MP.role||GB.phase==='wait')return;
  try{
   V.stateVersion++;
-  var data={v:3,act:V.act,finishedAct:V.finishedAct,toAct2Mine:V.toAct2Mine?1:0,toAct2Peer:V.toAct2Peer?1:0,code:String(MP.code).toUpperCase(),role:MP.role,
+  var data={v:4,act:V.act,finishedAct:V.finishedAct,toAct2Mine:V.toAct2Mine?1:0,toAct2Peer:V.toAct2Peer?1:0,toAct3Mine:V.toAct3Mine?1:0,toAct3Peer:V.toAct3Peer?1:0,handMine:V.handMine?1:0,handPeer:V.handPeer?1:0,flip:V.flip?1:0,earDone:V.earDone?1:0,code:String(MP.code).toUpperCase(),role:MP.role,
    savedAt:Date.now(),stateVersion:V.stateVersion,seq:V.seq,
    page:V.page,beat:V.beat,peerPage:V.peerPage,
    myReady:V.myReady,peerReady:V.peerReady,parts:V.parts,peerParts:V.peerParts,
@@ -16194,7 +16212,7 @@ function loadStoredV(){
  try{raw=localStorage.getItem(k)||localStorage.getItem(k+'.tmp')}catch(e){}
  if(!raw)return null;
  try{var d=JSON.parse(raw);
-  if(!d||(d.v!==2&&d.v!==3)||d.code!==String(MP.code).toUpperCase()||d.role!==MP.role)return null;
+  if(!d||(d.v!==2&&d.v!==3&&d.v!==4)||d.code!==String(MP.code).toUpperCase()||d.role!==MP.role)return null;
   if(typeof d.page!=='number'||typeof d.beat!=='number')return null;
   return d}catch(e){return null}
 }
@@ -16202,7 +16220,7 @@ function hasProgressV(d){return !!(d&&(d.page>0||d.beat>0||d.finished||
  Object.keys(d.parts||{}).length||Object.keys(d.myReady||{}).length||
  (d.motherDone||[]).length||d.editSlow||d.wipe>0||d.sewProg>0))}
 function restoreStoredV(d){
- V.page=Math.max(0,Math.min(72,d.page));V.beat=Math.max(0,Math.min(15,d.beat));V.act=d.act||(V.beat>=8?2:1);V.finishedAct=d.finishedAct||(d.finished?1:0);V.toAct2Mine=!!d.toAct2Mine;V.toAct2Peer=!!d.toAct2Peer;
+ V.page=Math.max(0,Math.min(107,d.page));V.beat=Math.max(0,Math.min(23,d.beat));V.act=d.act||(V.beat>=16?3:(V.beat>=8?2:1));V.finishedAct=d.finishedAct||(d.finished?1:0);V.toAct2Mine=!!d.toAct2Mine;V.toAct2Peer=!!d.toAct2Peer;V.toAct3Mine=!!d.toAct3Mine;V.toAct3Peer=!!d.toAct3Peer;V.handMine=!!d.handMine;V.handPeer=!!d.handPeer;V.flip=!!d.flip;V.earDone=!!d.earDone;
  V.peerPage=d.peerPage||0;V.myReady=d.myReady||{};V.peerReady=d.peerReady||{};
  V.parts=d.parts||{};V.peerParts=d.peerParts||{};
  V.mother={};(d.motherDone||[]).forEach(function(b){V.mother[b]={answered:true,restored:true}});
@@ -16218,7 +16236,7 @@ function restoreStoredV(d){
  V.started=true;V.barSig='';V.textSig='';
  /* 恢复到本页已显全,避免重读整页;未读完的门槛由 myReady 决定 */
  V.reveal=1e9;V.revealDone=true;V.pageAt=Date.now();
- if(V.act===2)stopAct1Loops(); /* 刷新恢复第二幕不续播第一幕循环 */
+ if(V.act>=2)stopAct1Loops(); /* 刷新恢复第二幕不续播第一幕循环 */
 }
 function clearStoredV(){try{var k=v5StoreKey();
  localStorage.removeItem(k);localStorage.removeItem(k+'.tmp')}catch(e){}}
@@ -16231,7 +16249,7 @@ function aud(k,loop,vol){if(!window.V5_AUD||!V5_AUD[k])return null;
  var master=(window.S&&S.settings&&S.settings.volume!=null)?S.settings.volume/100:1;
  AUD[k].volume=Math.max(0,Math.min(1,(vol==null?.5:vol)*master));return AUD[k]}
 function audPlay(k,loop,vol){if(!soundOn())return;
- if(k==='ghost'&&V.act===2)return; /* 第二幕无ghost循环:刷新/异步回调不得重播 */
+ if(k==='ghost'&&V.act>=2)return; /* 第二幕无ghost循环:刷新/异步回调不得重播 */
  var a=aud(k,loop,vol);if(!a)return;
  if(a._fadeTimer){clearInterval(a._fadeTimer);a._fadeTimer=0}
  var now=Date.now();
@@ -16240,7 +16258,7 @@ function audPlay(k,loop,vol){if(!soundOn())return;
  if(k!=='puncture'&&a._lastPlay&&now-a._lastPlay<350)return;a._lastPlay=now;
  window.__v5AudioLog.push({k:k,at:now,loop:!!loop});
  var gen=a._gen||0,pr=a.play();
- if(pr&&pr.then)pr.then(function(){if((a._gen||0)!==gen||(k==='ghost'&&V.act===2)){try{a.pause()}catch(e){}}}).catch(function(){})}
+ if(pr&&pr.then)pr.then(function(){if((a._gen||0)!==gen||(k==='ghost'&&V.act>=2)){try{a.pause()}catch(e){}}}).catch(function(){})}
 function audStop(k){var a=AUD[k];if(a){a._gen=(a._gen||0)+1;
  if(a._fadeTimer){clearInterval(a._fadeTimer);a._fadeTimer=0}
  try{a.pause();if(a.loop)a.currentTime=0}catch(e){}}}
@@ -16293,7 +16311,7 @@ function resetV(){V.page=0;V.beat=0;V.peerPage=0;V.myReady={};V.peerReady={};
  V.parts={};V.peerParts={};V.mother={};V.motherPeer={};V.editSlow=false;
  V.gapPx=128;V.stepMs=460;V.letterEm=.02;V.dropped='';V.bag=[];
  V.wipe=0;V.wipeGrid={};V.sewProg=0;V.stitchHeard=0;V.look=false;V.peerLook=false;
- V.confirmMine=false;V.confirmPeer=false;V.finished=false;V.sewBeat=-1;V.act=1;V.finishedAct=0;V.toAct2Mine=false;V.toAct2Peer=false;V.relChoice='';
+ V.confirmMine=false;V.confirmPeer=false;V.finished=false;V.sewBeat=-1;V.act=1;V.finishedAct=0;V.toAct2Mine=false;V.toAct2Peer=false;V.toAct3Mine=false;V.toAct3Peer=false;V.handMine=false;V.handPeer=false;V.flip=false;V.earDone=false;V.relChoice='';
  V.started=true;V.barSig='';
  stopAllSessionAudio();resetReveal()}
 function partDone(beat,part){return !!(V.parts[beat+':'+part]||V.peerParts[beat+':'+part])}
@@ -16312,6 +16330,10 @@ function actionDone(beat){
  if(a==='brace')return partDone(beat,'braceH')&&partDone(beat,'braceG');
  if(a==='holdline')return partDone(beat,'lineH')&&partDone(beat,'lineG');
  if(a==='relation')return partDone(beat,'relH')&&partDone(beat,'relG');
+ if(a==='photoFlip')return partDone(beat,'flipH')&&partDone(beat,'flipG');
+ if(a==='askSilence')return partDone(beat,'askH')&&partDone(beat,'askG');
+ if(a==='hand')return partDone(beat,'handH')&&partDone(beat,'handG');
+ if(a==='lookScenes')return partDone(beat,'lookH')&&partDone(beat,'lookG');
  return false}
 function gateOpen(beat){return !!(V.myReady[beat]&&V.peerReady[beat]&&actionDone(beat))}
 window.__v5Gate=gateOpen;window.__v5ActionDone=actionDone;
@@ -16320,7 +16342,8 @@ function checkGate(){
  if(gateOpen(V.beat)){
   if(V.beat>=BEATS.length-1){finish();return}
   if(V.beat===7){enterAct2();return}
-  V.beat++;V.page=BEATS[V.beat].from;V.sewProg=0;V.stitchHeard=0;V.sewBeat=-1;persistV();
+  if(V.beat===15){enterAct3();return}
+  V.photoOpen=false;V.beat++;V.page=BEATS[V.beat].from;V.sewProg=0;V.stitchHeard=0;V.sewBeat=-1;persistV();
   setMode('reading');resetReveal();
   sendV('page',{page:V.page,beat:V.beat});
   hint(BEATS[V.beat].name+'。');if(V.beat===9)audPlay('needle',false,.18);
@@ -16345,11 +16368,27 @@ function enterAct2(){
  sendV('act2',{beat:8,page:47});sendV('page',{page:47,beat:8});
  hint('第二幕 · 此时此刻。房间里,墙在窗外。');render()}
 window.__v5EnterAct2=enterAct2;
-function finish(){V.finished=true;V.finishedAct=V.act;persistV();setMode('chapterEnd');stopAllSessionAudio();
+function enterAct3(){
+ if(V.act===3&&V.beat>=16){stopAct1Loops();return}
+ stopAct1Loops();['alley','stepD','paper','ghost'].forEach(function(k){audFadeStop(k,200)});
+ V.act=3;V.beat=16;V.page=73;V.peerPage=Math.max(V.peerPage,73);
+ V.finished=false;V.sewProg=0;V.stitchHeard=0;V.sewBeat=-1;
+ for(var _b=16;_b<24;_b++){delete V.myReady[_b];delete V.peerReady[_b];delete V.mother[_b];delete V.motherPeer[_b]}
+ Object.keys(V.parts).forEach(function(k){if(+k.split(':')[0]>=16)delete V.parts[k]});
+ Object.keys(V.peerParts).forEach(function(k){if(+k.split(':')[0]>=16)delete V.peerParts[k]});
+ GB.phase='read';setMode('reading');resetReveal();persistV();
+ sendV('act3',{beat:16,page:73});sendV('page',{page:73,beat:16});
+ hint('第三幕 · 你、你、你。表格在面前。');render()}
+window.__v5EnterAct3=enterAct3;
+function finish(){var _act3=V.act===3&&!V.earDone;V.finished=true;V.finishedAct=V.act;persistV();setMode('chapterEnd');stopAllSessionAudio();
+ if(_act3){V.earDone=true;el.style.transition='filter 2.4s ease';el.style.filter='brightness(.55)';
+  audPlay('alley',false,.06);setTimeout(function(){audFadeStop('alley',400);el.style.filter='brightness(.82)'},2600)}
  GB.phase='done';try{gbStore()}catch(e){}persistV();render()}
 function motherDef(beat){
  if(beat===0)return{q:'「吃了吗？」',opts:['吃了','还没','你呢']};
  if(beat===13)return{q:'「你现在有什么事情是不能告诉妈妈的？」',opts:['没有','太多了','我不知道']};
+ if(beat===20)return{q:'「如果没有人反对，你会选择怎样的人生？」',opts:['一个人','和小听','回家里','我不知道']};
+ if(beat===23)return{q:'「此时此刻，你生命里最重要的是什么？」',opts:['时间和自由','我爱的人','我不知道']};
  return{q:'此时此刻，你生命里最重要的是什么？',opts:['时间和自由','我爱的人','我不知道']}}
 function maybeMother(){
  if(BEATS[V.beat].act!=='mother'||V.mother[V.beat])return;
@@ -16389,17 +16428,18 @@ function paintRelation(){
   '<div class="opts"><button data-r="fill">写好了</button>'+
   '<button data-r="blank">放下笔</button></div>'+
   '<div class="priv">你写什么,她看不见。空着,也可以。</div>';
- var inp=card.querySelector('input');
- function done(v){V.relChoice=v?'fill':'blank';motherEl.className='';setMode('reading');
+ var inp=card.querySelector('input');inp.value=V.relDraft||'';
+ inp.addEventListener('input',function(){V.relDraft=inp.value});
+ function done(v){V.relChoice=v?'fill':'blank';V.relDraft='';motherEl.className='';setMode('reading');
   persistV();hint(v?'你写了。写什么,只有你知道。':'你放下笔。空着,也是一种回答。');
   setPart(V.beat,host()?'relH':'relG');render()}
  card.querySelector('[data-r="fill"]').onclick=function(){done(inp.value.trim())};
  card.querySelector('[data-r="blank"]').onclick=function(){done('')};
  inp.addEventListener('keydown',function(e){e.stopPropagation();
   if(e.key==='Enter'){e.preventDefault();done(inp.value.trim())}});
- setMode('mother');motherEl.className='on';setTimeout(function(){inp.focus()},60)}
+ setMode('relation');motherEl.className='on';setTimeout(function(){inp.focus()},60)}
 function lineClass(t,idx){
- if((V.page===0||V.page===47)&&idx===0)return 'chapter';
+ if((V.page===0||V.page===47||V.page===73)&&idx===0)return 'chapter';
  if(t==='---')return 'sep';
  if(/^(「你最近|「你也不|「有时候|「你自己|此时此刻|「妈。|「嗯？|「你年轻|妈妈似乎|「你小时候|「你以前什么|「你现在有什么|「请问您和她|「您和她)/.test(t))return 'dlg mom';
  if(t.length<=14&&/^(天安门。|多了一扇门|为什么？|没有回答。|红的血|我开始频繁|…………)/.test(t))return 'impact';
@@ -16456,13 +16496,13 @@ nextBtn.onclick=function(){
  if(!V.revealDone){V.revealDone=true;paintReveal();markReady();renderBar();return}
  if(!atTextEnd()){textEl.scrollTo({top:textEl.scrollHeight,behavior:'smooth'});
   hint('往下读。');setTimeout(function(){markReady();renderBar()},450);return}
- if(V.page<BEATS[V.beat].to){V.page++;resetReveal();persistV();
+ if(V.page<BEATS[V.beat].to){V.photoOpen=false;V.page++;resetReveal();persistV();
   sendV('page',{page:V.page,beat:V.beat});render();return}
  markReady();checkGate();renderBar()};
 var sewScene=null;
 function startSew(){
  if(!window.SewScene){hint('针还没穿好线。');return}
- if(V.mode==='photoWipe'||V.mode==='mother')return;
+ if(V.mode==='photoWipe'||V.mode==='mother'||V.mode==='relation')return;
  setMode('sewing');sewEl.className='on';
  var beat=V.beat;
  sewScene=new SewScene({text:xtLines(beat)[0]||'',holes:5,
@@ -16561,9 +16601,9 @@ function act(a){
  V.gestured=true;try{audioInit()}catch(e){}
  if(a==='exitPhoto'&&V.mode==='photoWipe'){wipeEnd(null);
   setMode('reading');persistV();hint('先放下照片。擦过的留着,回来接着擦。');render();return}
- if(V.mode==='sewing'||V.mode==='photoWipe'||V.mode==='mother')return;
+ if(V.mode==='sewing'||V.mode==='photoWipe'||V.mode==='mother'||V.mode==='relation')return;
  var b=V.beat;
- if(a==='back'){if(V.page>BEATS[b].from){V.page--;resetReveal();
+ if(a==='back'){if(V.page>BEATS[b].from){V.photoOpen=false;V.page--;resetReveal();
    V.revealDone=true;V.reveal=1e9;persistV();
    sendV('page',{page:V.page,beat:b});render()}return}
  if(a==='walk'){walkNow();return}
@@ -16581,6 +16621,24 @@ function act(a){
   V.relChoice='refuse';persistV();
   hint(a==='relationFill'?'你写了。写什么,只有你知道。':'你没填。空着,也是一种回答。');
   setPart(b,host()?'relH':'relG');render();return}
+ if(a==='viewPhoto'){V.photoOpen=!V.photoOpen;
+  hint(V.photoOpen?'看照片。看完放下,正文还在。':'放下照片。接着读。');
+  audPlay('paper',false,.2);render();return}
+ if(a==='flipPhoto'){V.photoOpen=true;V.flip=!V.flip;persistV();sendV('flip',{beat:b,on:V.flip?1:0});
+  hint(V.flip?(host()?'翻过来。人影看不清了,只剩留白。':'翻过来。胡同里的小听。'):'翻回去。还是那张照片。');
+  audPlay('paper',false,.25);setPart(b,host()?'flipH':'flipG');render();return}
+ if(a==='askH'||a==='askHSilence'){hint(a==='askH'?'你回应了。不必说尽。':'你沉默。她不追问到底。');setPart(b,'askH');render();return}
+ if(a==='askG'||a==='askGSilence'){hint(a==='askG'?'你追问了。她可以不答。':'你沉默。不强迫她披露。');setPart(b,'askG');render();return}
+ if(a==='hand'){V.handMine=!V.handMine;persistV();sendV('hand',{beat:b,on:V.handMine?1:0});
+  hint(V.handMine?'你牵住她的手。红线绷直。':'你松开手。可以再牵,也可以不牵继续。');
+  if(V.handMine)audPlay('needle',false,.3);
+  setPart(b,host()?'handH':'handG');render();return}
+ if(a==='handSkip'){if(V.handMine){V.handMine=false;persistV();sendV('hand',{beat:b,on:0})}
+  hint('不牵,也可以继续。');setPart(b,host()?'handH':'handG');render();return}
+ if(a==='lookSceneH'){hint('你回过头。场景换了,不闪。');setPart(b,'lookH');render();return}
+ if(a==='lookSceneG'||a==='lookSceneGSilence'){hint(a==='lookSceneG'?'你也回过头。看见的不一样。':'你不回头。留在这儿。');setPart(b,'lookG');render();return}
+ if(a==='toAct3'){V.toAct3Mine=true;persistV();sendV('toAct3',{});
+  hint(V.toAct3Peer?'两个人都在。进第三幕。':'等她也回来。');if(V.toAct3Peer)enterAct3();render();return}
  if(a==='toAct2'){V.toAct2Mine=true;persistV();sendV('toAct2',{});
   hint(V.toAct2Peer?'两个人都在。进第二幕。':'等她也回来。');if(V.toAct2Peer)enterAct2();render();return}
  if(a==='silence'&&host()){
@@ -16634,6 +16692,14 @@ function barDefs(){
   if(!partDone(b,host()?'braceH':'braceG'))defs.push(['brace',host()?'撑住窗':'抵住墙'])}
  else if(a==='holdline'){
   if(!partDone(b,host()?'lineH':'lineG'))defs.push(['holdline','牵住红线'])}
+ else if(a==='photoFlip'){defs.push(['viewPhoto',V.photoOpen?'放下照片':'看照片']);defs.push(['flipPhoto',V.flip?'把照片翻回去':'翻照片'])}
+ else if(a==='askSilence'){
+  if(host()&&!partDone(b,'askH')){defs.push(['askH','回应']);defs.push(['askHSilence','沉默'])}
+  if(!host()&&!partDone(b,'askG')){defs.push(['askG','追问']);defs.push(['askGSilence','沉默'])}}
+ else if(a==='hand'){defs.push(['hand',V.handMine?'松开手':'牵住她的手']);if(!partDone(b,host()?'handH':'handG')||V.handMine)defs.push(['handSkip',V.handMine?'放手后继续':'不牵,也可以继续'])}
+ else if(a==='lookScenes'){
+  if(host()&&!partDone(b,'lookH'))defs.push(['lookSceneH','回过头']);
+  if(!host()&&!partDone(b,'lookG')){defs.push(['lookSceneG','回过头']);defs.push(['lookSceneGSilence','不回头'])}}
  else if(a==='relation'){
   if(!partDone(b,host()?'relH':'relG')){defs.push(['relationFill','填关系栏']);defs.push(['relationRefuse','不填'])}}
  return defs}
@@ -16662,23 +16728,27 @@ function gateHint(){
    :(partDone(b,'respondG')?'等她闭眼听。':'她在听。你出声,或者沉默。');
   if(a==='brace')return partDone(b,host()?'braceH':'braceG')?'等她也撑住。墙在挤。':(host()?'撑住窗。一个人撑不住。':'抵住墙。一个人抵不住。');
   if(a==='holdline')return partDone(b,host()?'lineH':'lineG')?'等她牵住那一头。':'牵住红线。';
-  if(a==='relation')return partDone(b,host()?'relH':'relG')?'等她面对那一栏。填不填,她自己定。':'关系栏在面前。填,或者不填。'}
+  if(a==='relation')return partDone(b,host()?'relH':'relG')?'等她面对那一栏。填不填,她自己定。':'关系栏在面前。填,或者不填。';
+  if(a==='photoFlip')return partDone(b,host()?'flipH':'flipG')?'等她翻照片。她看见的和你不一样。':'翻一下照片。';
+  if(a==='askSilence')return host()?'回应,或者沉默。都不必说尽。':'追问,或者沉默。不强迫她。';
+  if(a==='hand')return V.handMine?'等她也牵住。松开也可以。':'牵住她的手。自愿的。';
+  if(a==='lookScenes')return partDone(b,host()?'lookH':'lookG')?'等她回头,或者不回头。':'回过头看看。'}
  if(!readPeer)return '她还没读到位。等她,不催。';
  if(!readMe)return '读完这一页。';
  return ''}
 function renderBar(){
  var sig=[GB.phase,host()?1:0,V.beat,V.page,V.mode,V.editSlow?1:0,
-  V.dropped,V.wipe>=1?1:0,V.look?1:0,V.confirmMine?1:0,
+  V.dropped,V.wipe>=1?1:0,V.look?1:0,V.photoOpen?1:0,V.handMine?1:0,V.flip?1:0,V.confirmMine?1:0,
   V.myReady[V.beat]?1:0,V.peerReady[V.beat]?1:0,actionDone(V.beat)?1:0,
   barDefs().map(function(d){return d[0]}).join(',')].join('|');
  if(sig===V.barSig&&bar.innerHTML)return;V.barSig=sig;
  bar.innerHTML='';
  if(!GB.active||GB.phase==='wait'){nextBtn.hidden=true;return}
  if(GB.phase==='done'){nextBtn.hidden=true;
-  if(V.finishedAct<2){var btn2=document.createElement('button');
-   btn2.textContent=V.toAct2Mine?'等她一起进第二幕':'进第二幕';
-   btn2.className='hot';btn2.dataset.act='toAct2';btn2.disabled=!!V.toAct2Mine;
-   btn2.onclick=function(ev){ev.stopPropagation();act('toAct2')};bar.appendChild(btn2)}
+  if(V.finishedAct<3){var _to3=V.finishedAct>=2,btn2=document.createElement('button');
+   btn2.textContent=_to3?(V.toAct3Mine?'等她一起进第三幕':'进第三幕'):(V.toAct2Mine?'等她一起进第二幕':'进第二幕');
+   btn2.className='hot';btn2.dataset.act=_to3?'toAct3':'toAct2';btn2.disabled=!!(_to3?V.toAct3Mine:V.toAct2Mine);
+   btn2.onclick=function(ev){ev.stopPropagation();act(_to3?'toAct3':'toAct2')};bar.appendChild(btn2)}
   return}
  nextBtn.hidden=false;
  var atEnd=V.page>=BEATS[V.beat].to;
@@ -16701,7 +16771,7 @@ function render(){
  if((GB.phase==='sew'||GB.phase==='read')&&!V.started){resetV();setMode('reading')}
  if(GB.phase==='wait'){setMode('waiting');
   whoEl.textContent=host()?'小耳 · 正面':'小听 · 背面';
-  whereEl.textContent=V.act===2?'第二幕':'第一幕';peerEl.textContent='';
+  whereEl.textContent=V.act===3?'第三幕':(V.act===2?'第二幕':'第一幕');peerEl.textContent='';
   textEl.innerHTML='<p class="dlg">'+(host()?'等小听进来。':'等小耳开始。')+
    '<br>这一幕,两个人一起读。</p>';V.textSig='wait';
   walkEl.className='';photoEl.className='';motherEl.className='';
@@ -16711,8 +16781,10 @@ function render(){
   V.barSig='';renderBar();return}
  if(GB.phase==='done'){setMode('chapterEnd');
   whoEl.textContent=host()?'小耳 · 正面':'小听 · 背面';
-  whereEl.textContent=V.finishedAct>=2?'第二幕完':'第一幕完';peerEl.textContent='';
-  textEl.innerHTML=V.finishedAct>=2?
+  whereEl.textContent=V.finishedAct>=3?'第三幕完':(V.finishedAct>=2?'第二幕完':'第一幕完');peerEl.textContent='';
+  textEl.innerHTML=V.finishedAct>=3?
+   '<p class="chapter">第三幕完</p><p class="dlg">「此时此刻，你生命里最重要的是什么？」<br><br>耳鸣退下去以后,先停在这儿。<br>两个人说说话。</p>':
+   V.finishedAct>=2?
    '<p class="chapter">第二幕完</p><p class="dlg">「没有一个人是她。」<br><br>关系栏空着,也可以。<br>先停在这儿,两个人说说话。</p>':
    '<p class="chapter">第一幕完</p>'+
    '<p class="dlg">「你刚才讲到哪儿了？」<br><br>先停在这儿。<br>不用急着回答,两个人说说话。</p>';
@@ -16721,12 +16793,15 @@ function render(){
   V.barSig='';renderBar();return}
  if(V.mode==='waiting')setMode('reading');
  whoEl.textContent=host()?'小耳 · 正面':'小听 · 背面';
- whereEl.textContent=(V.act===2?'第二幕 · ':'')+BEATS[V.beat].name+' · '+(V.page+1)+' / 73';
+ whereEl.textContent=(V.act===3?'第三幕 · ':(V.act===2?'第二幕 · ':''))+BEATS[V.beat].name+' · '+(V.page+1)+' / 108';
  peerEl.textContent=V.peerReady[V.beat]?'她读到位了':
   (V.peerPage!==V.page?'她在第'+(V.peerPage+1)+'页':'她在同一页');
  var img='';
  try{var sc=sceneFor({c:actOfPage(V.page)-1,from:PAGES[V.page][0]});
-  if(host()){img=IMG[sc[0]]||'';bg.style.filter='';bg.style.backgroundPosition='center'}
+  if(host()){var _looked=V.beat===22&&partDone(22,'lookH');
+   img=(_looked&&IMG.a16)||IMG[sc[0]]||'';
+   bg.style.filter=_looked?'brightness(.84) saturate(.9)':'';
+   bg.style.backgroundPosition=_looked?'46% 42%':'center'}
   else{
    var BACK=[['m01','brightness(.72) saturate(.8)','50% 38%'],
     [null,'brightness(.86)','50% 42%'],
@@ -16739,9 +16814,11 @@ function render(){
    var bk=BACK[V.beat%8]||BACK[1];
    img=(bk[0]&&typeof mpImg==='function'&&mpImg(bk[0]))||(window.V5_IMG?V5_IMG.back:'');
    bg.style.filter=bk[1];bg.style.backgroundPosition=bk[2]}}catch(e){}
- if(img&&bg.dataset.img!==img){bg.dataset.img=img;
+ if(img&&bg.dataset.img!==img){var _lookSwap=host()&&V.beat===22&&partDone(22,'lookH');
+  bg.dataset.img=img;
   bg.style.backgroundImage='url('+img+')';
-  bg.classList.remove('push');void bg.offsetWidth;bg.classList.add('push')}
+  bg.classList.remove('push','lookFade');void bg.offsetWidth;bg.classList.add('push');
+  if(_lookSwap)bg.classList.add('lookFade')}
  renderText();
  var showWalk=!!BEATS[V.beat].walk;
  walkEl.className=showWalk?'on':'';
@@ -16750,14 +16827,27 @@ function render(){
   figB.style.left='calc('+mid+'% + '+(V.gapPx/2)+'px)'}
  if(V.mode==='photoWipe'||(!host()&&V.act===1&&V.beat===4&&V.wipe>0&&V.wipe<1)){
   photoEl.className='on';paintPhoto()}
+ else if(V.act===3&&V.beat===17&&V.photoOpen){photoEl.className='on';
+  var _bl=photoEl.querySelector('.blot'),_wd=photoEl.querySelector('.word'),_cap=photoEl.querySelector('.cap'),_im=photoEl.querySelector('img');
+  _im.draggable=false;_im.setAttribute('draggable','false');
+  var _src=window.V5_IMG?((host()===!V.flip)?V5_IMG.front:V5_IMG.back):'';
+  if(_src&&_im.getAttribute('src')!==_src)_im.setAttribute('src',_src);
+  _bl.style.opacity=(host()&&V.flip)?'0.82':'0.12';_wd.style.opacity='0';
+  _wd.textContent='';_cap.textContent=V.flip?(host()?'人影看不清 · 留白':'胡同里的小听'):(host()?'饭桌上的照片':'照片背面');
+  photoEl.style.transform='translate(-50%,-50%) rotate('+(V.flip?'-1.2':'0.6')+'deg)'}
  else photoEl.className='';
  if(V.act===1&&V.beat>=4&&V.gestured&&soundOn())audPlay('ghost',true,.1);
  /* 第二幕墙挤压:节拍越后,画面越暗、文字越窄(不丢字) */
  if(V.act===2){var wl=Math.max(0,V.beat-8-(partDone(9,'braceH')&&partDone(9,'braceG')?1:0));el.style.boxShadow='inset 0 0 '+(60+wl*36)+'px rgba(0,0,0,'+(.25+wl*.07)+')';textEl.style.maxWidth='min('+(544-wl*22)+'px,calc(100vw - 48px))'}else{el.style.boxShadow='';textEl.style.maxWidth=''}
- if(BEATS[V.beat].act!=='mother'||V.mother[V.beat])motherEl.className='';
+ if(V.mode==='relation')motherEl.className='on';
+ else if(BEATS[V.beat].act!=='mother'||V.mother[V.beat])motherEl.className='';
+ if(V.act===3&&V.beat===23&&actionDone(23)&&!V.earDone){V.earDone=true;persistV();
+  el.style.transition='filter 2.4s ease';el.style.filter='brightness(.55)';
+  audPlay('alley',false,.06);setTimeout(function(){audFadeStop('alley',400);
+   el.style.filter='brightness(.82)'},2600);hint('耳鸣。声音退远,画面暗下来。')}
  if(BEATS[V.beat].act==='mother'&&!V.mother[V.beat]&&V.mode==='reading')maybeMother();
  V.barSig='';renderBar()}
-function snapshot(){return{act:V.act,finishedAct:V.finishedAct,toAct2Mine:V.toAct2Mine?1:0,toAct2Peer:V.toAct2Peer?1:0,page:V.page,beat:V.beat,myReady:V.myReady,
+function snapshot(){return{act:V.act,finishedAct:V.finishedAct,toAct2Mine:V.toAct2Mine?1:0,toAct2Peer:V.toAct2Peer?1:0,toAct3Mine:V.toAct3Mine?1:0,toAct3Peer:V.toAct3Peer?1:0,handMine:V.handMine?1:0,handPeer:V.handPeer?1:0,flip:V.flip?1:0,earDone:V.earDone?1:0,page:V.page,beat:V.beat,myReady:V.myReady,
  peerReady:V.peerReady,parts:V.parts,peerParts:V.peerParts,
  motherDone:motherDoneKeys(V.mother),motherPeer:motherDoneKeys(V.motherPeer),
  editSlow:V.editSlow?1:0,dropped:V.dropped,bag:V.bag,
@@ -16769,10 +16859,15 @@ window.__v5Snapshot=snapshot;
 function adoptSnap(s){
  if(!s)return;
  var before=JSON.stringify(snapshot());
- if(s.act===2&&(V.beat>=7||V.finished)&&V.act!==2){enterAct2()}
- if(s.toAct2Mine){V.toAct2Peer=true;if(V.toAct2Mine&&V.act!==2)enterAct2()}
+ if(s.act===3&&(V.beat>=15||V.finished)&&V.act!==3){enterAct3()}
+ if(s.act===2&&(V.beat>=7||V.finished)&&V.act!==2&&V.act!==3){enterAct2()}
+ if(s.toAct2Mine){V.toAct2Peer=true;if(V.toAct2Mine&&V.act!==2&&V.act!==3)enterAct2()}
+ if(s.toAct3Mine){V.toAct3Peer=true;if(V.toAct3Mine&&V.act!==3)enterAct3()}
+ if(s.handMine!=null)V.handPeer=!!s.handMine;
+ if(s.handPeer!=null&&!V.handMine)V.handMine=!!s.handPeer;
+ if(s.earDone)V.earDone=true;
  if(s.finishedAct)V.finishedAct=Math.max(V.finishedAct,s.finishedAct);
- if(s.beat!=null&&s.beat>V.beat){V.beat=Math.min(15,s.beat);V.act=V.beat>=8?2:V.act;
+ if(s.beat!=null&&s.beat>V.beat){V.beat=Math.min(23,s.beat);V.act=V.beat>=16?3:(V.beat>=8?2:V.act);if(V.act>=2)stopAct1Loops();
   if(V.page<BEATS[V.beat].from){V.page=BEATS[V.beat].from;resetReveal();
    V.revealDone=true;V.reveal=1e9}}
  if(s.page!=null)V.peerPage=s.page;
@@ -16797,7 +16892,7 @@ function adoptSnap(s){
  if(s.confirmPeer)V.confirmMine=true;
  if(s.finished)V.finished=true;
  persistV();
- if(V.finished&&V.finishedAct>=2&&V.beat>=15){finish();return}
+ if(V.finished&&V.finishedAct>=3&&V.beat>=23){finish();return}
  checkGate();render();
  return JSON.stringify(snapshot())!==before}
 window.__v5AdoptSnap=adoptSnap;
@@ -16807,7 +16902,7 @@ function loop(now){
  if(!GB.active)return;
  var dt=Math.min(.05,(now-lastT)/1000);lastT=now;
  if(!soundOn())stopAllSessionAudio();
- if(V.act===2&&AUD.ghost&&!AUD.ghost.paused&&!AUD.ghost._fadeTimer)audStop('ghost');
+ if(V.act>=2&&AUD.ghost&&!AUD.ghost.paused&&!AUD.ghost._fadeTimer)audStop('ghost');
  if(V.mode==='reading'&&!V.revealDone&&GB.phase!=='wait'&&GB.phase!=='done'){
   var perChar=V.editSlow?95:52;
   V.reveal+=dt*1000/perChar;
@@ -16863,6 +16958,11 @@ gbHandle=function(m){
   else if(m.kind==='confirm'){V.confirmPeer=true;hint('她停下了。')}
   else if(m.kind==='toAct2'){V.toAct2Peer=true;persistV();
    if(V.toAct2Mine)enterAct2();else hint('她想进第二幕了。');render();return}
+  else if(m.kind==='hand'){V.handPeer=!!m.on;hint(m.on?'她牵住你的手了。':'她松开手了。')}
+  else if(m.kind==='flip'){hint('她翻了照片。她看见的和你不一样。')}
+  else if(m.kind==='toAct3'){V.toAct3Peer=true;persistV();
+   if(V.toAct3Mine)enterAct3();else hint('她想进第三幕了。');render();return}
+  else if(m.kind==='act3'){if(V.act!==3&&(V.beat>=15||V.finished||V.toAct3Mine))enterAct3();render();return}
   else if(m.kind==='act2'){if(V.act!==2&&(V.beat>=7||V.finished||V.toAct2Mine))enterAct2();render();return}
   else if(m.kind==='snapReq'){var sn=snapshot();sn.negotiate=0;sendV('snap',sn)}
   else if(m.kind==='snap'){adoptSnap(m);hint('回来了,还在这儿。');
