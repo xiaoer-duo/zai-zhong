@@ -16095,7 +16095,45 @@ var PAGES=[[0,0],[1,1],[2,2],[3,3],
  [184,188],
  [189,193],
  [194,198],
- [199,200]];
+ [199,200],
+ [0,4],
+ [5,9],
+ [10,14],
+ [15,19],
+ [20,24],
+ [25,29],
+ [30,34],
+ [35,39],
+ [40,44],
+ [45,49],
+ [50,54],
+ [55,59],
+ [60,64],
+ [65,69],
+ [70,74],
+ [75,79],
+ [80,84],
+ [85,88],
+ [89,93],
+ [94,98],
+ [99,103],
+ [104,108],
+ [109,113],
+ [114,118],
+ [119,123],
+ [124,128],
+ [129,133],
+ [134,138],
+ [139,143],
+ [144,146],
+ [147,151],
+ [152,156],
+ [157,161],
+ [162,164],
+ [165,169],
+ [170,174],
+ [175,179],
+ [180,180]];
 var BEATS=[
  {name:'青年预期',from:0,to:3,xt:[0],act:'mother'},
  {name:'秋天 · 烤红薯',from:4,to:11,xt:[1,30],act:'edit',walk:true},
@@ -16136,11 +16174,19 @@ var BEATS=[
  {name:'你手好冰',from:183,to:184,xt:[],act:'voice'},
  {name:'自由 · 母亲和家',from:185,to:191,xt:[],act:'mother'},
  {name:'敲墙',from:192,to:197,xt:[],act:'knock'},
- {name:'墙塌 · 欢呼',from:198,to:201,xt:[],act:'confirm'}];
+ {name:'墙塌 · 欢呼',from:198,to:201,xt:[],act:'confirm'},
+ {name:'墙塌 · 欢呼紧握',from:202,to:205,xt:[],act:'holdline'},
+ {name:'人群欢庆',from:206,to:209,xt:[],act:'seek'},
+ {name:'城市走散',from:210,to:214,xt:[],act:'seek'},
+ {name:'寻找 · 辨位牵线',from:215,to:219,xt:[],act:'seek'},
+ {name:'旧时代 · 母亲幸福',from:220,to:224,xt:[],act:'mother'},
+ {name:'欢呼 · 墙长墙倒',from:225,to:231,xt:[],act:'wall'},
+ {name:'去哪里 · 在雨中',from:232,to:235,xt:[],act:'rain'},
+ {name:'门 · 昼夜反复',from:236,to:239,xt:[],act:'door'}];
 window.__v5Pages=PAGES;window.__v5Beats=BEATS;
 function beatOfPage(p){for(var i=0;i<BEATS.length;i++)if(p>=BEATS[i].from&&p<=BEATS[i].to)return i;return BEATS.length-1}
-function actOfPage(p){return p>=157?5:(p>=108?4:(p>=73?3:(p>=47?2:1)))}
-var V={started:false,act:1,page:0,beat:0,toAct2Mine:false,toAct2Peer:false,toAct3Mine:false,toAct3Peer:false,toAct4Mine:false,toAct4Peer:false,toAct5Mine:false,toAct5Peer:false,voiceDone:false,voicePos:0,nameChoice:'',silenceDone:false,handMine:false,handPeer:false,flip:false,photoOpen:false,relDraft:'',earDone:false,finishedAct:0,relChoice:'',peerPage:0,peerAt:0,mode:'waiting',
+function actOfPage(p){return p>=202?6:(p>=157?5:(p>=108?4:(p>=73?3:(p>=47?2:1))))}
+var V={started:false,act:1,page:0,beat:0,toAct2Mine:false,toAct2Peer:false,toAct3Mine:false,toAct3Peer:false,toAct4Mine:false,toAct4Peer:false,toAct5Mine:false,toAct5Peer:false,toAct6Mine:false,toAct6Peer:false,seekFx:'',fxByBeat:{},peerFxByBeat:{},voiceDone:false,voicePos:0,nameChoice:'',silenceDone:false,handMine:false,handPeer:false,flip:false,photoOpen:false,relDraft:'',earDone:false,finishedAct:0,relChoice:'',peerPage:0,peerAt:0,mode:'waiting',
  reveal:0,revealDone:false,pageAt:0,gestured:false,
  myReady:{},peerReady:{},parts:{},peerParts:{},
  mother:{},motherPeer:{},editSlow:false,gapPx:128,stepMs:460,letterEm:.02,
@@ -16164,6 +16210,8 @@ var css=document.createElement('style');css.textContent=[
 '#v5PerfL{left:4px}#v5PerfR{right:4px}',
 '#v5Thread{position:absolute;left:6%;right:6%;top:71%;height:1px;background:linear-gradient(90deg,transparent,rgba(194,42,30,.55),transparent);pointer-events:none}',
  '#v5Chalk{position:absolute;top:13%;z-index:3;pointer-events:none;font-family:var(--hand);font-size:clamp(26px,5vw,40px);letter-spacing:.28em;color:rgba(242,240,232,.92);text-shadow:0 0 2px rgba(255,255,255,.55),1px 1px 0 rgba(255,255,255,.28),-1px 0 0 rgba(255,255,255,.18),0 2px 14px rgba(0,0,0,.8);opacity:0;transition:opacity 1.8s ease;transform:rotate(-4deg)}',
+ '#v5DoorLight{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity 1.4s ease;background:radial-gradient(34% 58% at 50% 42%,rgba(255,226,170,.5),rgba(255,190,110,.18) 46%,transparent 72%),linear-gradient(90deg,transparent 46%,rgba(255,232,190,.34) 50%,transparent 54%)}',
+ '#v5DoorLight.on{opacity:1}',
  '#v5Chalk.on{opacity:.94}#v5Chalk.left{left:6%}#v5Chalk.right{right:6%;transform:rotate(3deg)}',
 '#v5Top{position:absolute;top:0;left:0;right:0;z-index:7;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) 34px 6px;box-sizing:border-box;color:rgba(236,228,212,.82);font-family:var(--hand);letter-spacing:.22em;font-size:15px;text-shadow:0 1px 10px #000;pointer-events:none}',
 '#v5Stage{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:64px 0 132px;box-sizing:border-box}',
@@ -16223,7 +16271,7 @@ var css=document.createElement('style');css.textContent=[
 '@media(max-width:520px){#v5Top{padding:calc(10px + env(safe-area-inset-top,0px)) 28px 6px;font-size:14px;flex-wrap:wrap;row-gap:2px;letter-spacing:.14em}#v5Who{order:1}#v5Where{order:2;margin-left:auto;text-align:right}#v5Peer{order:3;flex:1 1 100%;font-size:13px;opacity:.82;letter-spacing:.12em}#v5Bottom{padding-left:28px;padding-right:28px}#v5Next{right:28px}#v5Stage{padding-top:86px;padding-bottom:154px}#v5Text{width:calc(100vw - 48px);max-width:calc(100vw - 48px)}#v5Text p{font-size:16.5px;line-height:1.88;margin-bottom:.8em}#v5Text p.xt{font-size:15.5px;line-height:1.85}}'
 ].join('\n');document.head.appendChild(css);
 var el=document.createElement('div');el.id='v5';
-el.innerHTML='<div id="v5Bg"></div><div id="v5Shade"></div>'+
+el.innerHTML='<div id="v5Bg"></div><div id="v5Shade"></div><div id="v5DoorLight" aria-hidden="true"></div>'+
  '<div class="v5Perf" id="v5PerfL"></div><div class="v5Perf" id="v5PerfR"></div>'+
  '<div id="v5Thread"></div><div id="v5Chalk" aria-hidden="true"></div>'+
  '<div id="v5Top"><span id="v5Who"></span><span id="v5Where"></span><span id="v5Peer"></span></div>'+
@@ -16242,7 +16290,7 @@ var bg=el.querySelector('#v5Bg'),textEl=el.querySelector('#v5Text'),
  walkEl=el.querySelector('#v5Walk'),figA=el.querySelector('#v5FigA'),figB=el.querySelector('#v5FigB'),
  photoEl=el.querySelector('#v5Photo'),sewEl=el.querySelector('#v5Sew'),
  sewCv=el.querySelector('#v5SewCv'),sewCancel=el.querySelector('#v5SewCancel'),
- motherEl=el.querySelector('#v5Mother'),chalkEl=el.querySelector('#v5Chalk');
+ motherEl=el.querySelector('#v5Mother'),chalkEl=el.querySelector('#v5Chalk'),doorLightEl=el.querySelector('#v5DoorLight');
 function host(){return MP.role==='host'}
 function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function hint(t){hintEl.textContent=t;V.hintAt=Date.now()}
@@ -16266,7 +16314,7 @@ function persistV(){
  if(!V.started||!MP.code||!MP.role||GB.phase==='wait')return;
  try{
   V.stateVersion++;
-  var data={v:6,act:V.act,finishedAct:V.finishedAct,toAct2Mine:V.toAct2Mine?1:0,toAct2Peer:V.toAct2Peer?1:0,toAct3Mine:V.toAct3Mine?1:0,toAct3Peer:V.toAct3Peer?1:0,toAct4Mine:V.toAct4Mine?1:0,toAct4Peer:V.toAct4Peer?1:0,toAct5Mine:V.toAct5Mine?1:0,toAct5Peer:V.toAct5Peer?1:0,voiceDone:V.voiceDone?1:0,voicePos:V.voicePos||0,nameChoice:V.nameChoice||'',silenceDone:V.silenceDone?1:0,handMine:V.handMine?1:0,handPeer:V.handPeer?1:0,flip:V.flip?1:0,earDone:V.earDone?1:0,code:String(MP.code).toUpperCase(),role:MP.role,
+  var data={v:7,act:V.act,finishedAct:V.finishedAct,toAct2Mine:V.toAct2Mine?1:0,toAct2Peer:V.toAct2Peer?1:0,toAct3Mine:V.toAct3Mine?1:0,toAct3Peer:V.toAct3Peer?1:0,toAct4Mine:V.toAct4Mine?1:0,toAct4Peer:V.toAct4Peer?1:0,toAct5Mine:V.toAct5Mine?1:0,toAct5Peer:V.toAct5Peer?1:0,toAct6Mine:V.toAct6Mine?1:0,toAct6Peer:V.toAct6Peer?1:0,voiceDone:V.voiceDone?1:0,voicePos:V.voicePos||0,nameChoice:V.nameChoice||'',silenceDone:V.silenceDone?1:0,handMine:V.handMine?1:0,handPeer:V.handPeer?1:0,flip:V.flip?1:0,earDone:V.earDone?1:0,code:String(MP.code).toUpperCase(),role:MP.role,
    savedAt:Date.now(),stateVersion:V.stateVersion,seq:V.seq,
    page:V.page,beat:V.beat,peerPage:V.peerPage,
    myReady:V.myReady,peerReady:V.peerReady,parts:V.parts,peerParts:V.peerParts,
@@ -16276,7 +16324,7 @@ function persistV(){
    sewProg:V.sewProg,sewBeat:V.sewBeat,stitchHeard:V.stitchHeard,
    look:V.look?1:0,peerLook:V.peerLook?1:0,
    confirmMine:V.confirmMine?1:0,confirmPeer:V.confirmPeer?1:0,
-   finished:V.finished?1:0};
+   finished:V.finished?1:0,fxByBeat:V.fxByBeat||{}};
   var txt=JSON.stringify(data),k=v5StoreKey();
   localStorage.setItem(k+'.tmp',txt);
   localStorage.setItem(k,txt);
@@ -16289,7 +16337,7 @@ function loadStoredV(){
  try{raw=localStorage.getItem(k)||localStorage.getItem(k+'.tmp')}catch(e){}
  if(!raw)return null;
  try{var d=JSON.parse(raw);
-  if(!d||(d.v!==2&&d.v!==3&&d.v!==4&&d.v!==5&&d.v!==6)||d.code!==String(MP.code).toUpperCase()||d.role!==MP.role)return null;
+  if(!d||(d.v!==2&&d.v!==3&&d.v!==4&&d.v!==5&&d.v!==6&&d.v!==7)||d.code!==String(MP.code).toUpperCase()||d.role!==MP.role)return null;
   if(typeof d.page!=='number'||typeof d.beat!=='number')return null;
   return d}catch(e){return null}
 }
@@ -16297,7 +16345,7 @@ function hasProgressV(d){return !!(d&&(d.page>0||d.beat>0||d.finished||
  Object.keys(d.parts||{}).length||Object.keys(d.myReady||{}).length||
  (d.motherDone||[]).length||d.editSlow||d.wipe>0||d.sewProg>0))}
 function restoreStoredV(d){
- V.page=Math.max(0,Math.min(201,d.page));V.beat=Math.max(0,Math.min(39,d.beat));V.act=Math.max(d.act||1,V.beat>=32?5:(V.beat>=24?4:(V.beat>=16?3:(V.beat>=8?2:1))));V.finishedAct=d.finishedAct||(d.finished?1:0);V.toAct2Mine=!!d.toAct2Mine;V.toAct2Peer=!!d.toAct2Peer;V.toAct3Mine=!!d.toAct3Mine;V.toAct3Peer=!!d.toAct3Peer;V.toAct4Mine=!!d.toAct4Mine;V.toAct4Peer=!!d.toAct4Peer;V.toAct5Mine=!!d.toAct5Mine;V.toAct5Peer=!!d.toAct5Peer;V.voiceDone=!!d.voiceDone;V.voicePos=d.voicePos||0;V.nameChoice=d.nameChoice||'';V.silenceDone=!!d.silenceDone;V.handMine=!!d.handMine;V.handPeer=!!d.handPeer;V.flip=!!d.flip;V.earDone=!!d.earDone;
+ V.page=Math.max(0,Math.min(239,d.page));V.beat=Math.max(0,Math.min(47,d.beat));V.act=Math.max(d.act||1,V.beat>=40?6:(V.beat>=32?5:(V.beat>=24?4:(V.beat>=16?3:(V.beat>=8?2:1)))));V.finishedAct=d.finishedAct||(d.finished?1:0);V.toAct2Mine=!!d.toAct2Mine;V.toAct2Peer=!!d.toAct2Peer;V.toAct3Mine=!!d.toAct3Mine;V.toAct3Peer=!!d.toAct3Peer;V.toAct4Mine=!!d.toAct4Mine;V.toAct4Peer=!!d.toAct4Peer;V.toAct5Mine=!!d.toAct5Mine;V.toAct5Peer=!!d.toAct5Peer;V.toAct6Mine=!!d.toAct6Mine;V.toAct6Peer=!!d.toAct6Peer;V.voiceDone=!!d.voiceDone;V.voicePos=d.voicePos||0;V.nameChoice=d.nameChoice||'';V.silenceDone=!!d.silenceDone;V.handMine=!!d.handMine;V.handPeer=!!d.handPeer;V.flip=!!d.flip;V.earDone=!!d.earDone;
  V.peerPage=d.peerPage||0;V.myReady=d.myReady||{};V.peerReady=d.peerReady||{};
  V.parts=d.parts||{};V.peerParts=d.peerParts||{};
  V.mother={};(d.motherDone||[]).forEach(function(b){V.mother[b]={answered:true,restored:true}});
@@ -16308,6 +16356,7 @@ function restoreStoredV(d){
  V.sewProg=d.sewProg||0;V.sewBeat=(d.sewBeat==null?-1:d.sewBeat);
  V.stitchHeard=d.stitchHeard||0;V.look=!!d.look;V.peerLook=!!d.peerLook;
  V.confirmMine=!!d.confirmMine;V.confirmPeer=!!d.confirmPeer;
+ V.fxByBeat=(d.fxByBeat&&typeof d.fxByBeat==='object')?d.fxByBeat:{};V.peerFxByBeat={};V.seekFx=V.fxByBeat[V.beat]||'';
  V.finished=!!d.finished;V.seq=Math.max(V.seq,d.seq||0);
  V.stateVersion=Math.max(V.stateVersion,d.stateVersion||0);
  V.started=true;V.barSig='';V.textSig='';
@@ -16455,7 +16504,7 @@ function resetV(){V.page=0;V.beat=0;V.peerPage=0;V.myReady={};V.peerReady={};
  V.parts={};V.peerParts={};V.mother={};V.motherPeer={};V.editSlow=false;
  V.gapPx=128;V.stepMs=460;V.letterEm=.02;V.dropped='';V.bag=[];
  V.wipe=0;V.wipeGrid={};V.sewProg=0;V.stitchHeard=0;V.look=false;V.peerLook=false;
- V.confirmMine=false;V.confirmPeer=false;V.finished=false;V.sewBeat=-1;V.act=1;V.finishedAct=0;V.toAct2Mine=false;V.toAct2Peer=false;V.toAct3Mine=false;V.toAct3Peer=false;V.toAct4Mine=false;V.toAct4Peer=false;V.toAct5Mine=false;V.toAct5Peer=false;V.voiceDone=false;V.voicePos=0;V.nameChoice='';V.silenceDone=false;V.handMine=false;V.handPeer=false;V.flip=false;V.earDone=false;V.relChoice='';
+ V.confirmMine=false;V.confirmPeer=false;V.finished=false;V.sewBeat=-1;V.act=1;V.finishedAct=0;V.toAct2Mine=false;V.toAct2Peer=false;V.toAct3Mine=false;V.toAct3Peer=false;V.toAct4Mine=false;V.toAct4Peer=false;V.toAct5Mine=false;V.toAct5Peer=false;V.toAct6Mine=false;V.toAct6Peer=false;V.seekFx='';V.fxByBeat={};V.peerFxByBeat={};V.voiceDone=false;V.voicePos=0;V.nameChoice='';V.silenceDone=false;V.handMine=false;V.handPeer=false;V.flip=false;V.earDone=false;V.relChoice='';
  V.started=true;V.barSig='';
  stopAllSessionAudio();resetReveal()}
 function partDone(beat,part){return !!(V.parts[beat+':'+part]||V.peerParts[beat+':'+part])}
@@ -16481,6 +16530,10 @@ function actionDone(beat){
  if(a==='name')return partDone(beat,'nameH')&&partDone(beat,'nameG');
  if(a==='voice')return partDone(beat,'voiceH')&&partDone(beat,'voiceG');
  if(a==='knock')return partDone(beat,'knockH')&&partDone(beat,'knockG');
+ if(a==='seek')return partDone(beat,'seekH')&&partDone(beat,'seekG');
+ if(a==='wall')return partDone(beat,'wallH')&&partDone(beat,'wallG');
+ if(a==='rain')return partDone(beat,'rainH')&&partDone(beat,'rainG');
+ if(a==='door')return partDone(beat,'doorH')&&partDone(beat,'doorG');
  return false}
 function gateOpen(beat){return !!(V.myReady[beat]&&V.peerReady[beat]&&actionDone(beat))}
 window.__v5Gate=gateOpen;window.__v5ActionDone=actionDone;
@@ -16492,6 +16545,7 @@ function checkGate(){
   if(V.beat===15){enterAct3();return}
   if(V.beat===23){enterAct4();return}
   if(V.beat===31){enterAct5();return}
+  if(V.beat===39){enterAct6();return}
   if(V.beat===24||V.beat===27){setTimeout(function(){audFadeStop('alley',1400)},1800);V.listenFx=0;V.listenPhase=''}
   V.photoOpen=false;V.confirmMine=false;V.confirmPeer=false;V.beat++;V.page=BEATS[V.beat].from;V.sewProg=0;V.stitchHeard=0;V.sewBeat=-1;persistV();
   setMode('reading');resetReveal();
@@ -16514,9 +16568,9 @@ function markReady(){
    旧消息/快照不得向后改幕、不得重新enter同幕、不得改页/进度/parts */
 function canEnterAct(n){
  if(V.act>=n||V.act!==n-1)return false;
- var prev=[7,15,23,31][n-2];if(V.beat!==prev)return false;
- var mine=n===2?V.toAct2Mine:(n===3?V.toAct3Mine:(n===4?V.toAct4Mine:V.toAct5Mine));
- var peer=n===2?V.toAct2Peer:(n===3?V.toAct3Peer:(n===4?V.toAct4Peer:V.toAct5Peer));
+ var prev=[7,15,23,31,39][n-2];if(V.beat!==prev)return false;
+ var mine=n===2?V.toAct2Mine:(n===3?V.toAct3Mine:(n===4?V.toAct4Mine:(n===5?V.toAct5Mine:V.toAct6Mine)));
+ var peer=n===2?V.toAct2Peer:(n===3?V.toAct3Peer:(n===4?V.toAct4Peer:(n===5?V.toAct5Peer:V.toAct6Peer)));
  return !!(gateOpen(prev)||(mine&&peer)||(V.finishedAct>=n-1&&mine&&peer))}
 window.__v5CanEnterAct=canEnterAct;
 function enterAct2(){
@@ -16564,7 +16618,33 @@ function enterAct5(){
  sendV('act5',{beat:32,page:157});sendV('page',{page:157,beat:32});
  hint('第五幕 · 墙。门不见了。');render()}
 window.__v5EnterAct5=enterAct5;
-function finish(){clearTimeout(V._knockTimer);var _act3=V.act===3&&!V.earDone;if(V.act===5){stopVoice(false);el.style.transition='filter 2.4s ease';el.style.filter='brightness(.78)'}if(V.act===4){V.silenceDone=true;el.style.transition='filter 2.4s ease';el.style.filter='brightness(.5)'}V.finished=true;V.finishedAct=V.act;persistV();setMode('chapterEnd');stopAllSessionAudio();
+function enterAct6(){
+ if(!canEnterAct(6))return false;
+ stopAllSessionAudio(true);if(typeof stopVoice==='function')stopVoice(false);el.style.filter='';
+ V.act=6;V.beat=40;V.page=202;V.peerPage=Math.max(V.peerPage,202);
+ V.finished=false;V.confirmMine=false;V.confirmPeer=false;V.photoOpen=false;V.seekFx='';
+ for(var _b=40;_b<48;_b++){delete V.fxByBeat[_b];delete V.peerFxByBeat[_b]}
+ for(var _b=40;_b<48;_b++){delete V.myReady[_b];delete V.peerReady[_b];delete V.mother[_b];delete V.motherPeer[_b]}
+ Object.keys(V.parts).forEach(function(k){if(+k.split(':')[0]>=40)delete V.parts[k]});
+ Object.keys(V.peerParts).forEach(function(k){if(+k.split(':')[0]>=40)delete V.peerParts[k]});
+ GB.phase='read';setMode('reading');resetReveal();persistV();
+ sendV('act6',{beat:40,page:202});sendV('page',{page:202,beat:40});
+ hint('第六幕 · 欢呼。墙塌了，人群涌过来。');render()}
+window.__v5EnterAct6=enterAct6;
+/* 第六幕场景/声场:已有授权环境声低音量有限时,动作真改变两端画面与音量 */
+function act6Fx(phase,fromPeer){
+ if(V.act!==6)return;
+ if(fromPeer){V.peerFxByBeat[V.beat]=phase;
+  if(V.fxByBeat[V.beat]){render();return} /* 本机选择优先,对端不反向覆盖 */
+  V.seekFx=phase}
+ else{V.fxByBeat[V.beat]=phase;V.seekFx=phase;persistV()}
+ if(phase==='silence'||phase==='stay'||phase==='doorWait'||phase==='doorSilence')audFadeStop('alley',700);
+ else if(phase==='find')audFadeIn('alley',host()?.12:.09,600,8000);
+ else if(phase==='rain')audFadeIn('alley',.07,1200,9000);
+ else if(phase==='wall')audFadeIn('alley',.05,800,6000);
+ render()}
+window.__v5Act6Fx=act6Fx;
+function finish(){clearTimeout(V._knockTimer);var _act3=V.act===3&&!V.earDone;if(V.act===6){stopAllSessionAudio();el.style.transition='filter 2.4s ease';el.style.filter='brightness(.8)'}if(V.act===5){stopVoice(false);el.style.transition='filter 2.4s ease';el.style.filter='brightness(.78)'}if(V.act===4){V.silenceDone=true;el.style.transition='filter 2.4s ease';el.style.filter='brightness(.5)'}V.finished=true;V.finishedAct=V.act;persistV();setMode('chapterEnd');stopAllSessionAudio();
  if(_act3){V.earDone=true;el.style.transition='filter 2.4s ease';el.style.filter='brightness(.55)';
   audPlay('alley',false,.06);setTimeout(function(){audFadeStop('alley',400);el.style.filter='brightness(.82)'},2600)}
  GB.phase='done';try{gbStore()}catch(e){}persistV();render()}
@@ -16577,6 +16657,7 @@ function motherDef(beat){
  if(beat===28)return{q:'「你现在快乐吗？」',opts:['快乐','不快乐','我不知道']};
  if(beat===30)return{q:'「你想吃什么？」',opts:['随便做点','想吃你做的','我不知道']};
  if(beat===37)return{q:'「你什么时候回来呀？」',opts:['快了','不知道','我不知道']};
+ if(beat===44)return{q:'「你现在幸福吗？」',opts:['幸福','不幸福','我不知道']};
  return{q:'此时此刻，你生命里最重要的是什么？',opts:['时间和自由','我爱的人','我不知道']}}
 function maybeMother(){
  if(BEATS[V.beat].act!=='mother'||V.mother[V.beat])return;
@@ -16627,7 +16708,7 @@ function paintRelation(){
   if(e.key==='Enter'){e.preventDefault();done(inp.value.trim())}});
  setMode('relation');motherEl.className='on';setTimeout(function(){inp.focus()},60)}
 function lineClass(t,idx){
- if((V.page===0||V.page===47||V.page===73||V.page===108||V.page===157)&&idx===0)return 'chapter';
+ if((V.page===0||V.page===47||V.page===73||V.page===108||V.page===157||V.page===202)&&idx===0)return 'chapter';
  if(t==='---')return 'sep';
  if(/^(「你最近|「你也不|「有时候|「你自己|此时此刻|「妈。|「嗯？|「你年轻|妈妈似乎|「你小时候|「你以前什么|「你现在有什么|「请问您和她|「您和她)/.test(t))return 'dlg mom';
  if(t.length<=14&&/^(天安门。|多了一扇门|为什么？|没有回答。|红的血|我开始频繁|…………)/.test(t))return 'impact';
@@ -16837,6 +16918,25 @@ function act(a){
    hint('敲了。等对面。回不回,她自己定。')}
   else{sendV('knockSilence',{beat:b});hint('不敲。安静地听,也可以。')}
   setPart(b,host()?'knockH':'knockG');render();return}
+ if(a==='seekFind'||a==='seekLine'||a==='seekStay'||a==='seekSilence'){
+  var _ph=a==='seekFind'?'find':(a==='seekLine'?'find':(a==='seekStay'?'stay':'silence'));
+  hint(a==='seekFind'?'你辨着声音找她。人群里,她的轮廓近了一点。':(a==='seekLine'?'你牵紧红线。她那边,线也绷直了。':(a==='seekStay'?'你停在原地等。走散了,也可以等。':'你沉默。欢呼声里,安静也是一种位置。')));
+  act6Fx(_ph);sendV('act6Fx',{beat:b,phase:_ph});setPart(b,host()?'seekH':'seekG');render();return}
+ if(a==='wallPush'||a==='wallWatch'||a==='wallSilence'){
+  hint(a==='wallPush'?'你推了推墙。砖松动,光漏进来。':(a==='wallWatch'?'你看着墙长,又看着它倒。':'你沉默。墙在那边,自己长自己倒。'));
+  act6Fx(a==='wallSilence'?'silence':'wall');sendV('act6Fx',{beat:b,phase:a==='wallSilence'?'silence':'wall'});
+  setPart(b,host()?'wallH':'wallG');render();return}
+ if(a==='rainListen'||a==='rainSilence'){
+  hint(a==='rainListen'?'听雨。歌名在原文里,声音只有雨和环境。':'沉默。雨还在下,不必唱出来。');
+  act6Fx(a==='rainListen'?'rain':'silence');sendV('act6Fx',{beat:b,phase:a==='rainListen'?'rain':'silence'});
+  setPart(b,host()?'rainH':'rainG');render();return}
+ if(a==='doorPush'||a==='doorWait'||a==='doorSilence'){
+  hint(a==='doorPush'?'你推了推门。门缝里漏出一点光,门微开着,没有关上,也没有走完。':(a==='doorWait'?'你在门前等。等,也可以。门还留着。':'你沉默。门不开,也不关。'));
+  if(a==='doorPush')audPlay('paper',false,.25);
+  act6Fx(a);sendV('act6Fx',{beat:b,phase:a});
+  setPart(b,host()?'doorH':'doorG');render();return}
+ if(a==='toAct6'){if(V.act>=6){render();return}V.toAct6Mine=true;persistV();sendV('toAct6',{});
+  hint(V.toAct6Peer?'两个人都在。进第六幕。':'等她也回来。');if(V.toAct6Peer)enterAct6();render();return}
  if(a==='toAct5'){if(V.act>=5){render();return}V.toAct5Mine=true;persistV();sendV('toAct5',{});
   hint(V.toAct5Peer?'两个人都在。进第五幕。':'等她也回来。');if(V.toAct5Peer)enterAct5();render();return}
  if(a==='toAct4'){if(V.act>=4){render();return}V.toAct4Mine=true;persistV();sendV('toAct4',{});
@@ -16906,6 +17006,10 @@ function barDefs(){
   if(!host()&&!partDone(b,'lookG')){defs.push(['lookSceneG','回过头']);defs.push(['lookSceneGSilence','不回头'])}}
  else if(a==='name'){if(!partDone(b,host()?'nameH':'nameG')){defs.push(['nameWrite',host()?'写「小耳」':'写「小听」']);defs.push(['nameMark','只画一道痕']);defs.push(['nameSkip','不写'])}}
  else if(a==='knock'){if(!partDone(b,host()?'knockH':'knockG')){defs.push(['knock','敲墙']);defs.push(['knockSilence','不敲,听着'])}}
+ else if(a==='seek'){if(!partDone(b,host()?'seekH':'seekG')){defs.push(['seekFind','辨位找她']);defs.push(['seekLine','牵线']);defs.push(['seekStay','停留等她']);defs.push(['seekSilence','沉默'])}}
+ else if(a==='wall'){if(!partDone(b,host()?'wallH':'wallG')){defs.push(['wallPush','推墙']);defs.push(['wallWatch','看着墙倒']);defs.push(['wallSilence','沉默'])}}
+ else if(a==='rain'){if(!partDone(b,host()?'rainH':'rainG')){defs.push(['rainListen','听雨']);defs.push(['rainSilence','沉默'])}}
+ else if(a==='door'){if(!partDone(b,host()?'doorH':'doorG')){defs.push(['doorPush','推门']);defs.push(['doorWait','在门前等']);defs.push(['doorSilence','沉默'])}}
  else if(a==='relation'){
   if(!partDone(b,host()?'relH':'relG')){defs.push(['relationFill','填关系栏']);defs.push(['relationRefuse','不填'])}}
  return defs}
@@ -16941,7 +17045,11 @@ function gateHint(){
   if(a==='lookScenes')return partDone(b,host()?'lookH':'lookG')?'等她回头,或者不回头。':'回过头看看。';
   if(a==='name')return partDone(b,host()?'nameH':'nameG')?'等她写,或者不写。':'名字写在墙上。写,或者不写。';
   if(a==='voice')return voiceNeedTap?'点一下正文,续听这一段。':'听完这一段。下一句还没来。';
-  if(a==='knock')return partDone(b,host()?'knockH':'knockG')?'等她敲,或者不敲。':'敲墙,或者安静。回不回,自己定。'}
+  if(a==='knock')return partDone(b,host()?'knockH':'knockG')?'等她敲,或者不敲。':'敲墙,或者安静。回不回,自己定。';
+  if(a==='seek')return partDone(b,host()?'seekH':'seekG')?'等她辨位、牵线、停留,或者沉默。':'人群里走散了。找她,或者停留。';
+  if(a==='wall')return partDone(b,host()?'wallH':'wallG')?'等她面对那堵墙。':'墙又长起来了。推它,看它,或者沉默。';
+  if(a==='rain')return partDone(b,host()?'rainH':'rainG')?'等她听雨,或者沉默。':'雨里。听,或者沉默。';
+  if(a==='door')return partDone(b,host()?'doorH':'doorG')?'等她面对那扇门。':'门在昼夜里反复。推、等,或者沉默。'}
  if(!readPeer)return '她还没读到位。等她,不催。';
  if(!readMe)return '读完这一页。';
  return ''}
@@ -16954,10 +17062,10 @@ function renderBar(){
  bar.innerHTML='';
  if(!GB.active||GB.phase==='wait'){nextBtn.hidden=true;return}
  if(GB.phase==='done'){nextBtn.hidden=true;
-  if(V.finishedAct<5){var _to5=V.finishedAct>=4,_to4=!_to5&&V.finishedAct>=3,_to3=!_to4&&!_to5&&V.finishedAct>=2,btn2=document.createElement('button');
-   btn2.textContent=_to5?(V.toAct5Mine?'等她一起进第五幕':'进第五幕'):(_to4?(V.toAct4Mine?'等她一起进第四幕':'进第四幕'):(_to3?(V.toAct3Mine?'等她一起进第三幕':'进第三幕'):(V.toAct2Mine?'等她一起进第二幕':'进第二幕')));
-   btn2.className='hot';btn2.dataset.act=_to5?'toAct5':(_to4?'toAct4':(_to3?'toAct3':'toAct2'));btn2.disabled=!!(_to5?V.toAct5Mine:(_to4?V.toAct4Mine:(_to3?V.toAct3Mine:V.toAct2Mine)));
-   btn2.onclick=function(ev){ev.stopPropagation();act(_to5?'toAct5':(_to4?'toAct4':(_to3?'toAct3':'toAct2')))};bar.appendChild(btn2)}
+  if(V.finishedAct<6){var _to6=V.finishedAct>=5,_to5=!_to6&&V.finishedAct>=4,_to4=!_to5&&!_to6&&V.finishedAct>=3,_to3=!_to4&&!_to5&&!_to6&&V.finishedAct>=2,btn2=document.createElement('button');
+   btn2.textContent=_to6?(V.toAct6Mine?'等她一起进第六幕':'进第六幕'):(_to5?(V.toAct5Mine?'等她一起进第五幕':'进第五幕'):(_to4?(V.toAct4Mine?'等她一起进第四幕':'进第四幕'):(_to3?(V.toAct3Mine?'等她一起进第三幕':'进第三幕'):(V.toAct2Mine?'等她一起进第二幕':'进第二幕'))));
+   btn2.className='hot';btn2.dataset.act=_to6?'toAct6':(_to5?'toAct5':(_to4?'toAct4':(_to3?'toAct3':'toAct2')));btn2.disabled=!!(_to6?V.toAct6Mine:(_to5?V.toAct5Mine:(_to4?V.toAct4Mine:(_to3?V.toAct3Mine:V.toAct2Mine))));
+   btn2.onclick=function(ev){ev.stopPropagation();act(_to6?'toAct6':(_to5?'toAct5':(_to4?'toAct4':(_to3?'toAct3':'toAct2'))))};bar.appendChild(btn2)}
   return}
  nextBtn.hidden=false;
  var atEnd=V.page>=BEATS[V.beat].to;
@@ -16980,7 +17088,7 @@ function render(){
  if((GB.phase==='sew'||GB.phase==='read')&&!V.started){resetV();setMode('reading')}
  if(GB.phase==='wait'){setMode('waiting');
   whoEl.textContent=host()?'小耳 · 正面':'小听 · 背面';
-  whereEl.textContent=V.act===5?'第五幕':(V.act===4?'第四幕':(V.act===3?'第三幕':(V.act===2?'第二幕':'第一幕')));peerEl.textContent='';
+  whereEl.textContent=V.act===6?'第六幕':(V.act===5?'第五幕':(V.act===4?'第四幕':(V.act===3?'第三幕':(V.act===2?'第二幕':'第一幕'))));peerEl.textContent='';
   textEl.innerHTML='<p class="dlg">'+(host()?'等小听进来。':'等小耳开始。')+
    '<br>这一幕,两个人一起读。</p>';V.textSig='wait';
   walkEl.className='';photoEl.className='';motherEl.className='';
@@ -16990,8 +17098,10 @@ function render(){
   V.barSig='';renderBar();return}
  if(GB.phase==='done'){setMode('chapterEnd');
   whoEl.textContent=host()?'小耳 · 正面':'小听 · 背面';
-  whereEl.textContent=V.finishedAct>=5?'第五幕完':(V.finishedAct>=4?'第四幕完':(V.finishedAct>=3?'第三幕完':(V.finishedAct>=2?'第二幕完':'第一幕完')));peerEl.textContent='';
-  textEl.innerHTML=V.finishedAct>=5?
+  whereEl.textContent=V.finishedAct>=6?'第六幕完':(V.finishedAct>=5?'第五幕完':(V.finishedAct>=4?'第四幕完':(V.finishedAct>=3?'第三幕完':(V.finishedAct>=2?'第二幕完':'第一幕完'))));peerEl.textContent='';
+  textEl.innerHTML=V.finishedAct>=6?
+   '<p class="chapter">第六幕完</p><p class="dlg">欢呼退下去了。门还在前面。<br>两个人说说话。</p>':
+   V.finishedAct>=5?
    '<p class="chapter">第五幕完</p><p class="dlg">墙塌了。欢呼声里,先停在这儿。<br>两个人说说话。</p>':
    V.finishedAct>=4?
    '<p class="chapter">第四幕完</p><p class="dlg">所有声音突然消失了。<br><br>那里没有门。<br>先停在这儿,两个人说说话。</p>':
@@ -17006,7 +17116,7 @@ function render(){
   V.barSig='';renderBar();return}
  if(V.mode==='waiting')setMode('reading');
  whoEl.textContent=host()?'小耳 · 正面':'小听 · 背面';
- whereEl.textContent=(V.act===5?'第五幕 · ':(V.act===4?'第四幕 · ':(V.act===3?'第三幕 · ':(V.act===2?'第二幕 · ':''))))+BEATS[V.beat].name+' · '+(V.page+1)+' / 202';
+ whereEl.textContent=(V.act===6?'第六幕 · ':(V.act===5?'第五幕 · ':(V.act===4?'第四幕 · ':(V.act===3?'第三幕 · ':(V.act===2?'第二幕 · ':'')))))+BEATS[V.beat].name+' · '+(V.page+1)+' / 240';
  peerEl.textContent=V.peerReady[V.beat]?'她读到位了':
   (V.peerPage!==V.page?'她在第'+(V.peerPage+1)+'页':'她在同一页');
  var img='';
@@ -17014,6 +17124,7 @@ function render(){
   if(host()){var _looked=V.beat===22&&partDone(22,'lookH');
    img=(_looked&&IMG.a16)||IMG[sc[0]]||'';
    bg.style.filter=_looked?'brightness(.84) saturate(.9)':'';
+   if(V.act===6&&V.beat===47&&V.fxByBeat[47]==='doorPush'&&IMG.a12)img=IMG.a12;
    bg.style.backgroundPosition=_looked?'46% 42%':'center'}
   else{
    var BACK=[['m01','brightness(.72) saturate(.8)','50% 38%'],
@@ -17026,8 +17137,9 @@ function render(){
     ['m03','brightness(.58) saturate(.7)','50% 52%']];
    var bk=BACK[V.beat%8]||BACK[1];
    img=(bk[0]&&typeof mpImg==='function'&&mpImg(bk[0]))||(window.V5_IMG?V5_IMG.back:'');
+   if(V.act===6&&V.beat===47&&V.fxByBeat[47]==='doorPush'&&IMG.a12)img=IMG.a12;
    bg.style.filter=bk[1];bg.style.backgroundPosition=bk[2]}}catch(e){}
- if(img&&bg.dataset.img!==img){var _lookSwap=host()&&V.beat===22&&partDone(22,'lookH');
+ if(img&&bg.dataset.img!==img){var _lookSwap=(host()&&V.beat===22&&partDone(22,'lookH'))||(V.act===6&&V.beat===47&&V.fxByBeat[47]==='doorPush');
   bg.dataset.img=img;
   bg.style.backgroundImage='url('+img+')';
   bg.classList.remove('push','lookFade');void bg.offsetWidth;bg.classList.add('push');
@@ -17059,6 +17171,15 @@ function render(){
  else if(BEATS[V.beat].act!=='mother'||V.mother[V.beat])motherEl.className='';
  if(V.act===4){var _wl=Math.max(0,V.beat-24),_lf=(V.beat===24||V.beat===27)&&(V.listenFx===V.beat||partDone(V.beat,'listenH'));el.style.boxShadow='inset 0 0 '+((_lf?170:50)+_wl*28)+'px rgba(0,0,0,'+((_lf?.5:.22)+_wl*.06)+')';
   if(V.beat===31){stopAllSessionAudio();el.style.filter='brightness(.62)'}}
+ if(V.act===6){var _b6=V.beat-40;
+  var _fx=V.fxByBeat[V.beat]||V.peerFxByBeat[V.beat]||'';
+  bg.style.transition='filter 1.2s ease,background-position 1.2s ease';
+  el.style.boxShadow=_fx==='doorPush'?'inset 0 0 120px rgba(255,214,150,.28),inset 0 0 '+(50+_b6*18)+'px rgba(0,0,0,.22)':'inset 0 0 '+(50+_b6*18)+'px rgba(0,0,0,'+(.18+_b6*.035)+')';
+  bg.style.filter=_fx==='doorPush'?'brightness(1.12) saturate(1.08)':(_fx==='doorWait'?'brightness(.8) saturate(.86)':(_fx==='find'?'brightness(1.02) saturate(1.05)':(_fx==='silence'||_fx==='stay'||_fx==='doorSilence'?'brightness(.68) saturate(.75)':(_b6>=5?'brightness(.78)':'brightness(.92)'))));
+  bg.style.backgroundPosition=_fx==='doorPush'?'50% 34%':(_fx==='find'?(host()?'44% 42%':'56% 42%'):'center');
+  textEl.style.maxWidth='min(544px,calc(100vw - 48px))';
+  if(doorLightEl)doorLightEl.className=(V.beat===47&&_fx==='doorPush')?'on':'';
+  if(V.beat===47){stopAllSessionAudio();el.style.filter=_fx==='doorPush'?'brightness(1.02)':'brightness(.82)'}}
  if(V.act===5){var _w5=Math.max(0,V.beat-32);el.style.boxShadow='inset 0 0 '+(60+_w5*30)+'px rgba(0,0,0,'+(.24+_w5*.05)+')';
   textEl.style.maxWidth='min('+(544-_w5*14)+'px,calc(100vw - 48px))';
   if(V.beat===39){clearTimeout(V._knockTimer);stopAllSessionAudio();el.style.filter='brightness(.8)'}}
@@ -17068,7 +17189,7 @@ function render(){
    el.style.filter='brightness(.82)'},2600);hint('耳鸣。声音退远,画面暗下来。')}
  if(BEATS[V.beat].act==='mother'&&!V.mother[V.beat]&&V.mode==='reading')maybeMother();
  V.barSig='';renderBar()}
-function snapshot(){return{act:V.act,finishedAct:V.finishedAct,toAct2Mine:V.toAct2Mine?1:0,toAct2Peer:V.toAct2Peer?1:0,toAct3Mine:V.toAct3Mine?1:0,toAct3Peer:V.toAct3Peer?1:0,toAct4Mine:V.toAct4Mine?1:0,toAct4Peer:V.toAct4Peer?1:0,toAct5Mine:V.toAct5Mine?1:0,toAct5Peer:V.toAct5Peer?1:0,voiceDone:V.voiceDone?1:0,voicePos:V.voicePos||0,silenceDone:V.silenceDone?1:0,handMine:V.handMine?1:0,handPeer:V.handPeer?1:0,flip:V.flip?1:0,earDone:V.earDone?1:0,page:V.page,beat:V.beat,myReady:V.myReady,
+function snapshot(){return{act:V.act,finishedAct:V.finishedAct,toAct2Mine:V.toAct2Mine?1:0,toAct2Peer:V.toAct2Peer?1:0,toAct3Mine:V.toAct3Mine?1:0,toAct3Peer:V.toAct3Peer?1:0,toAct4Mine:V.toAct4Mine?1:0,toAct4Peer:V.toAct4Peer?1:0,toAct5Mine:V.toAct5Mine?1:0,toAct5Peer:V.toAct5Peer?1:0,toAct6Mine:V.toAct6Mine?1:0,toAct6Peer:V.toAct6Peer?1:0,voiceDone:V.voiceDone?1:0,voicePos:V.voicePos||0,silenceDone:V.silenceDone?1:0,handMine:V.handMine?1:0,handPeer:V.handPeer?1:0,flip:V.flip?1:0,earDone:V.earDone?1:0,page:V.page,beat:V.beat,myReady:V.myReady,
  peerReady:V.peerReady,parts:V.parts,peerParts:V.peerParts,
  motherDone:motherDoneKeys(V.mother),motherPeer:motherDoneKeys(V.motherPeer),
  editSlow:V.editSlow?1:0,dropped:V.dropped,bag:V.bag,
@@ -17084,20 +17205,22 @@ function adoptSnap(s){
  if(s.toAct3Mine)V.toAct3Peer=true;
  if(s.toAct4Mine)V.toAct4Peer=true;
  if(s.toAct5Mine)V.toAct5Peer=true;
+ if(s.toAct6Mine)V.toAct6Peer=true;
  /* 对端已在更高幕=对端已确认;仅当本端确在上一幕末节拍且门槛/双确认成立才向前进一幕 */
  if(s.act>V.act){var _tn=V.act+1;
-  if(_tn===2)V.toAct2Peer=true;else if(_tn===3)V.toAct3Peer=true;else if(_tn===4)V.toAct4Peer=true;else if(_tn===5)V.toAct5Peer=true;
-  if(_tn===2)enterAct2();else if(_tn===3)enterAct3();else if(_tn===4)enterAct4();else if(_tn===5)enterAct5()}
+  if(_tn===2)V.toAct2Peer=true;else if(_tn===3)V.toAct3Peer=true;else if(_tn===4)V.toAct4Peer=true;else if(_tn===5)V.toAct5Peer=true;else if(_tn===6)V.toAct6Peer=true;
+  if(_tn===2)enterAct2();else if(_tn===3)enterAct3();else if(_tn===4)enterAct4();else if(_tn===5)enterAct5();else if(_tn===6)enterAct6()}
  else if(V.act===1&&V.toAct2Mine&&V.toAct2Peer)enterAct2();
  else if(V.act===2&&V.toAct3Mine&&V.toAct3Peer)enterAct3();
  else if(V.act===3&&V.toAct4Mine&&V.toAct4Peer)enterAct4();
  else if(V.act===4&&V.toAct5Mine&&V.toAct5Peer)enterAct5();
+ else if(V.act===5&&V.toAct6Mine&&V.toAct6Peer)enterAct6();
  if(s.silenceDone)V.silenceDone=true;
  if(s.handMine!=null)V.handPeer=!!s.handMine;
  if(s.handPeer!=null&&!V.handMine)V.handMine=!!s.handPeer;
  if(s.earDone)V.earDone=true;
  if(s.finishedAct)V.finishedAct=Math.max(V.finishedAct,s.finishedAct);
- if(s.beat!=null&&s.beat>V.beat){V.beat=Math.min(39,s.beat);V.act=Math.max(V.act,V.beat>=32?5:(V.beat>=24?4:(V.beat>=16?3:(V.beat>=8?2:1))));if(V.act>=2)stopAct1Loops();
+ if(s.beat!=null&&s.beat>V.beat){V.beat=Math.min(47,s.beat);V.act=Math.max(V.act,V.beat>=40?6:(V.beat>=32?5:(V.beat>=24?4:(V.beat>=16?3:(V.beat>=8?2:1)))));if(V.act>=2)stopAct1Loops();
   if(V.page<BEATS[V.beat].from){V.page=BEATS[V.beat].from;resetReveal();
    V.revealDone=true;V.reveal=1e9}}
  if(s.page!=null)V.peerPage=s.page;
@@ -17120,9 +17243,9 @@ function adoptSnap(s){
  if(s.stitchHeard)V.stitchHeard=Math.max(V.stitchHeard,s.stitchHeard);
  if(s.confirmMine)V.confirmPeer=true;
  if(s.confirmPeer)V.confirmMine=true;
- if(s.finished&&s.finishedAct===V.act&&V.beat===[7,15,23,31,39][V.act-1])V.finished=true;
+ if(s.finished&&s.finishedAct===V.act&&V.beat===[7,15,23,31,39,47][V.act-1])V.finished=true;
  persistV();
- if(V.finished&&((V.finishedAct>=5&&V.beat>=39)||(V.finishedAct===4&&V.beat>=31)||(V.finishedAct===3&&V.beat>=23))){finish();return}
+ if(V.finished&&((V.finishedAct>=6&&V.beat>=47)||(V.finishedAct===5&&V.beat>=39)||(V.finishedAct===4&&V.beat>=31)||(V.finishedAct===3&&V.beat>=23))){finish();return}
  checkGate();render();
  return JSON.stringify(snapshot())!==before}
 window.__v5AdoptSnap=adoptSnap;
@@ -17194,6 +17317,11 @@ gbHandle=function(m){
   else if(m.kind==='flip'){hint('她翻了照片。她看见的和你不一样。')}
   else if(m.kind==='toAct3'){V.toAct3Peer=true;persistV();
    if(V.act<3&&V.toAct3Mine)enterAct3();else if(V.act<3)hint('她想进第三幕了。');render();return}
+  else if(m.kind==='toAct6'){V.toAct6Peer=true;persistV();
+   if(V.act<6&&V.toAct6Mine)enterAct6();else if(V.act<6)hint('她想进第六幕了。');render();return}
+  else if(m.kind==='act6'){V.toAct6Peer=true;if(V.act===5)enterAct6();render();return}
+  else if(m.kind==='act6Fx'){if(V.act===6&&m.beat===V.beat){act6Fx(m.phase,true);
+   hint(m.phase==='find'?'她在找你。人群里,轮廓近了。':(m.phase==='rain'?'她在听雨。':(m.phase==='doorPush'?'她推了推门。门缝的光漏到这边一点。':(m.phase==='doorWait'?'她在门前等。':(m.phase==='doorSilence'?'她在门前沉默。':'她停下来了。安静也是位置。')))))}render();return}
   else if(m.kind==='toAct5'){V.toAct5Peer=true;persistV();
    if(V.act<5&&V.toAct5Mine)enterAct5();else if(V.act<5)hint('她想进第五幕了。');render();return}
   else if(m.kind==='act5'){V.toAct5Peer=true;if(V.act===4)enterAct5();render();return}
