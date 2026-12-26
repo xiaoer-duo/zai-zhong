@@ -1,0 +1,724 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>针线样机 · 在（）中</title>
+<style>html,body{margin:0;height:100%;background:#101c28;overflow:hidden;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh}
+#back{position:fixed;left:14px;top:12px;color:#f0d9a8;font-family:serif;
+font-size:15px;letter-spacing:.2em;text-decoration:none;opacity:.85;z-index:2}</style></head>
+<body><a id="back" href="./">回封面</a><canvas id="c"></canvas>
+<script>/* 真针真线引擎 — 《在（）中》联机策划v2
+   Canvas2D + Verlet绳物理 + 多股捻合棉线渲染 + 纸面形变
+   不是光滑红线条:线有纤维毛边/粗细不匀/深浅/垂坠/绷紧变细/松弛堆褶/打结/线团抽线
+   针有针尖针眼金属高光影子,刺入纸面凹陷乳剂裂口。 */
+(function (global) {
+'use strict';
+function clamp(v,a,b){return v<a?a:(v>b?b:v)}
+function lerp(a,b,t){return a+(b-a)*t}
+function dist(a,b){var dx=a.x-b.x,dy=a.y-b.y;return Math.sqrt(dx*dx+dy*dy)}
+/* 确定性伪随机:纤维/粗细每段固定,不闪烁 */
+function seedRand(s){var x=Math.sin(s*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+
+/* ---------- Verlet 绳 ---------- */
+function Rope(n,segLen){
+  this.pts=[];this.seg=segLen;this.n=n;
+  for(var i=0;i<n;i++)this.pts.push({x:0,y:0,px:0,py:0,pin:false});
+}
+Rope.prototype.place=function(x,y,dx,dy){
+  for(var i=0;i<this.n;i++){var p=this.pts[i];
+    p.x=p.px=x+dx*i;p.y=p.py=y+dy*i}
+};
+Rope.prototype.step=function(dt,grav,wind,t){
+  var i,p,vx,vy,damp=0.985;
+  for(i=0;i<this.n;i++){p=this.pts[i];if(p.pin)continue;
+    vx=(p.x-p.px)*damp;vy=(p.y-p.py)*damp;
+    p.px=p.x;p.py=p.y;
+    p.x+=vx+Math.sin(t*0.7+i*0.35)*wind*dt;
+    p.y+=vy+grav*dt*dt*60;
+  }
+  for(var k=0;k<14;k++){
+    for(i=0;i<this.n-1;i++){
+      var a=this.pts[i],b=this.pts[i+1];
+      var dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy)||0.0001;
+      var diff=(d-this.seg)/d;
+      if(!a.pin&&!b.pin){a.x+=dx*0.5*diff;a.y+=dy*0.5*diff;
+        b.x-=dx*0.5*diff;b.y-=dy*0.5*diff}
+      else if(a.pin&&!b.pin){b.x-=dx*diff;b.y-=dy*diff}
+      else if(!a.pin&&b.pin){a.x+=dx*diff;a.y+=dy*diff}
+    }
+  }
+};
+/* 拉力:平均拉伸比 >1 绷紧 */
+Rope.prototype.tension=function(){
+  var s=0;for(var i=0;i<this.n-1;i++)s+=dist(this.pts[i],this.pts[i+1])/this.seg;
+  return s/(this.n-1);
+};
+
+/* ---------- 多股棉线渲染 ---------- */
+/* pts:采样点;opts:{width,tension,seed,alpha,blood} */
+function drawCottonThread(ctx,pts,opts){
+  opts=opts||{};
+  var W=opts.width||5,ten=opts.tension||1,seed=opts.seed||0;
+  var alpha=opts.alpha==null?1:opts.alpha;
+  if(pts.length<2)return;
+  /* 弧长参数 */
+  var cum=[0],total=0,i;
+  for(i=1;i<pts.length;i++){total+=dist(pts[i],pts[i-1]);cum.push(total)}
+  /* 影子:随形变偏移,松弛时影子更散 */
+  ctx.save();
+  ctx.globalAlpha=0.34*alpha;
+  ctx.strokeStyle='rgba(6,4,10,1)';
+  ctx.lineCap='round';ctx.lineJoin='round';
+  var shOff=3+clamp(2-ten,0,1)*5;
+  for(var pass=0;pass<2;pass++){
+    ctx.lineWidth=W*(pass?0.8:1.7);
+    ctx.globalAlpha=(pass?0.30:0.16)*alpha;
+    ctx.beginPath();
+    for(i=0;i<pts.length;i++){
+      var x=pts[i].x+shOff+pass*2,y=pts[i].y+shOff+3+pass*2;
+      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+  /* 三股捻合:每股沿法线正弦偏移,相位错开,像真棉线捻股 */
+  var strands=[
+    {ph:0,   col:[122,18,16], hi:[196,52,40]},
+    {ph:2.09,col:[150,26,20], hi:[222,76,54]},
+    {ph:4.19,col:[96,12,14],  hi:[168,40,34]}
+  ];
+  var twist=0.55; /* 捻距:弧长每px相位 */
+  var thin=clamp(1.25-(ten-1)*1.6,0.55,1.15); /* 绷紧变细 */
+  for(var s=0;s<3;s++){
+    var st=strands[s];
+    for(i=1;i<pts.length;i++){
+      var a=pts[i-1],b=pts[i];
+      var dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy)||0.001;
+      var nx=-dy/d,ny=dx/d;
+      /* 粗细不匀:沿弧长噪声 */
+      var uneven=0.82+0.36*seedRand(seed*91+Math.floor(cum[i]/9)*7+s*13);
+      var w=W*0.52*thin*uneven;
+      var offA=Math.sin(cum[i-1]*twist+st.ph)*W*0.30*thin;
+      var offB=Math.sin(cum[i]*twist+st.ph)*W*0.30*thin;
+      /* 受光:股转到上面时亮,转到下面时暗 */
+      var lit=0.5+0.5*Math.cos(cum[i]*twist+st.ph);
+      var r=Math.round(lerp(st.col[0],st.hi[0],lit*0.85));
+      var g=Math.round(lerp(st.col[1],st.hi[1],lit*0.85));
+      var bl=Math.round(lerp(st.col[2],st.hi[2],lit*0.85));
+      if(opts.blood){r=Math.min(255,r+34);g=Math.max(0,g-8);bl=Math.max(0,bl-8)}
+      ctx.strokeStyle='rgba('+r+','+g+','+bl+','+alpha+')';
+      ctx.lineWidth=Math.max(0.7,w);
+      ctx.lineCap='round';
+      ctx.beginPath();
+      ctx.moveTo(a.x+nx*offA,a.y+ny*offA);
+      ctx.lineTo(b.x+nx*offB,b.y+ny*offB);
+      ctx.stroke();
+    }
+  }
+  /* 纤维毛边:沿线短绒毛,种子固定 */
+  ctx.save();
+  ctx.lineCap='round';
+  var stepPx=7;
+  for(var sArc=2;sArc<total;sArc+=stepPx){
+    var idx=1;while(idx<cum.length-1&&cum[idx]<sArc)idx++;
+    var a2=pts[idx-1],b2=pts[idx];
+    var segD=(cum[idx]-cum[idx-1])||1,t2=(sArc-cum[idx-1])/segD;
+    var px=lerp(a2.x,b2.x,t2),py=lerp(a2.y,b2.y,t2);
+    var dx2=b2.x-a2.x,dy2=b2.y-a2.y,dd=Math.sqrt(dx2*dx2+dy2*dy2)||1;
+    var nx2=-dy2/dd,ny2=dx2/dd;
+    for(var f=0;f<2;f++){
+      var rs=seedRand(seed*57+Math.floor(sArc)*3+f*17);
+      if(rs<0.35)continue;
+      var side=rs>0.67?1:-1;
+      var len=(1.6+rs*3.4)*thin;
+      var ang=(seedRand(seed*31+Math.floor(sArc)+f*7)-0.5)*1.1;
+      var fx=nx2*side*Math.cos(ang)-ny2*Math.sin(ang);
+      var fy=ny2*side*Math.cos(ang)+nx2*Math.sin(ang);
+      var shade=150+Math.floor(rs*70);
+      ctx.strokeStyle='rgba('+shade+',52,42,'+(0.5*alpha)+')';
+      ctx.lineWidth=0.7;
+      ctx.beginPath();ctx.moveTo(px,py);
+      ctx.lineTo(px+fx*len,py+fy*len);ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/* ---------- 真针 ---------- */
+/* 针尖在 (x,y),angle 指向针尾方向;dip 0..1 刺入深度(针变短/影子收) */
+function drawNeedle(ctx,x,y,angle,len,dip,alpha){
+  dip=dip||0;alpha=alpha==null?1:alpha;
+  var visLen=len*(1-dip*0.55);
+  var ca=Math.cos(angle),sa=Math.sin(angle);
+  var tailX=x+ca*visLen,tailY=y+sa*visLen;
+  var nx=-sa,ny=ca;
+  ctx.save();ctx.globalAlpha=alpha;
+  /* 影子:刺入时收向针身 */
+  ctx.save();
+  ctx.translate(4*(1-dip*0.7)+2,7*(1-dip*0.7)+3);
+  ctx.strokeStyle='rgba(4,4,10,0.42)';ctx.lineCap='round';
+  ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tailX,tailY);ctx.stroke();
+  ctx.restore();
+  /* 针身:锥形,金属横向渐变 */
+  var wTail=5.6,wMid=4.2;
+  var grad=ctx.createLinearGradient(x+nx*4,y+ny*4,x-nx*4,y-ny*4);
+  grad.addColorStop(0,'#5a6068');grad.addColorStop(0.28,'#c9d1d8');
+  grad.addColorStop(0.48,'#f4f8fa');grad.addColorStop(0.62,'#9aa4ac');
+  grad.addColorStop(1,'#3c4249');
+  ctx.fillStyle=grad;
+  ctx.beginPath();
+  ctx.moveTo(x,y); /* 针尖 */
+  var mx=x+ca*visLen*0.55,my=y+sa*visLen*0.55;
+  ctx.quadraticCurveTo(mx+nx*wMid,my+ny*wMid,tailX+nx*wTail,tailY+ny*wTail);
+  ctx.quadraticCurveTo(tailX+ca*5,tailY+sa*5,tailX-nx*wTail,tailY-ny*wTail);
+  ctx.quadraticCurveTo(mx-nx*wMid,my-ny*wMid,x,y);
+  ctx.closePath();ctx.fill();
+  /* 高光线沿针身 */
+  ctx.strokeStyle='rgba(255,255,255,0.85)';ctx.lineWidth=1.1;ctx.lineCap='round';
+  ctx.beginPath();
+  ctx.moveTo(x+ca*visLen*0.10+nx*0.9,y+sa*visLen*0.10+ny*0.9);
+  ctx.lineTo(tailX-ca*8+nx*1.1,tailY-sa*8+ny*1.1);ctx.stroke();
+  /* 针眼:尾部椭圆孔,透出纸面色,线从中穿过(线在外部绘制) */
+  var eyeD=visLen-13;
+  var ex=x+ca*eyeD,ey=y+sa*eyeD;
+  ctx.save();
+  ctx.translate(ex,ey);ctx.rotate(angle);
+  ctx.fillStyle='rgba(18,22,30,0.92)';
+  ctx.beginPath();ctx.ellipse(0,0,10,3.2,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='rgba(240,246,250,0.55)';ctx.lineWidth=0.8;
+  ctx.beginPath();ctx.ellipse(0,-0.6,10,3.2,0,Math.PI*1.05,Math.PI*1.95);ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+  return {eye:{x:ex,y:ey},tail:{x:tailX,y:tailY}};
+}
+
+/* ---------- 纸面:凹陷/裂口/针孔 ---------- */
+function drawPuncture(ctx,x,y,depth,blood,seed){
+  depth=clamp(depth,0,1);
+  ctx.save();
+  /* 凹陷:径向暗影+一侧亮边 */
+  var R=16+depth*22;
+  var g=ctx.createRadialGradient(x,y,1,x,y,R);
+  g.addColorStop(0,'rgba(5,6,12,'+(0.55*depth+0.18)+')');
+  g.addColorStop(0.55,'rgba(10,12,20,'+(0.28*depth)+')');
+  g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='rgba(230,238,240,'+(0.16*depth)+')';ctx.lineWidth=1.1;
+  ctx.beginPath();ctx.arc(x,y,R*0.62,Math.PI*0.9,Math.PI*1.7);ctx.stroke();
+  /* 乳剂裂口:放射细裂 */
+  ctx.lineCap='round';
+  for(var i=0;i<7;i++){
+    var a=seedRand(seed*13+i*7)*Math.PI*2;
+    var l=(4+seedRand(seed*29+i*3)*9)*depth;
+    if(l<2)continue;
+    ctx.strokeStyle='rgba(214,226,228,'+(0.5*depth)+')';ctx.lineWidth=0.9;
+    ctx.beginPath();ctx.moveTo(x+Math.cos(a)*2,y+Math.sin(a)*2);
+    ctx.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l*0.8);ctx.stroke();
+    ctx.strokeStyle='rgba(8,10,16,'+(0.45*depth)+')';
+    ctx.beginPath();ctx.moveTo(x+Math.cos(a)*2+1,y+Math.sin(a)*2+1);
+    ctx.lineTo(x+Math.cos(a)*l+1,y+Math.sin(a)*l*0.8+1);ctx.stroke();
+  }
+  /* 针孔 */
+  ctx.fillStyle='rgba(3,4,8,0.95)';
+  ctx.beginPath();ctx.ellipse(x,y,2.6+depth*1.6,1.8+depth*1.1,0.4,0,Math.PI*2);ctx.fill();
+  /* 纸屑 */
+  for(var j=0;j<5;j++){
+    var aa=seedRand(seed*41+j*11)*Math.PI*2,rr=3+seedRand(seed*7+j)*9*depth;
+    ctx.fillStyle='rgba(226,234,234,'+(0.7*depth)+')';
+    ctx.fillRect(x+Math.cos(aa)*rr,y+Math.sin(aa)*rr,1.6,1.1);
+  }
+  if(blood>0){
+    var bg=ctx.createRadialGradient(x,y,0,x,y,10+blood*16);
+    bg.addColorStop(0,'rgba(140,16,14,'+(0.75*blood)+')');
+    bg.addColorStop(1,'rgba(120,10,10,0)');
+    ctx.fillStyle=bg;ctx.beginPath();ctx.arc(x,y,10+blood*16,0,Math.PI*2);ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ---------- 线团 ---------- */
+function drawThreadBall(ctx,x,y,r,rot,alpha){
+  alpha=alpha==null?1:alpha;
+  ctx.save();ctx.globalAlpha=alpha;
+  /* 影子 */
+  ctx.fillStyle='rgba(4,4,10,0.4)';
+  ctx.beginPath();ctx.ellipse(x+5,y+r*0.82,r*0.92,r*0.30,0,0,Math.PI*2);ctx.fill();
+  /* 底球 */
+  var g=ctx.createRadialGradient(x-r*0.35,y-r*0.4,r*0.1,x,y,r*1.05);
+  g.addColorStop(0,'#8a2a24');g.addColorStop(0.55,'#641814');g.addColorStop(1,'#380c0b');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  /* 缠绕:多圈椭圆弧,角度各异,随 rot 滚动 */
+  ctx.save();
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.clip();
+  for(var i=0;i<46;i++){
+    var a=seedRand(i*3.7)*Math.PI+rot*(0.6+seedRand(i*9)*0.5);
+    var rr=r*(0.55+seedRand(i*5.3)*0.48);
+    var squash=0.32+seedRand(i*7.1)*0.5;
+    var shade=seedRand(i*11.3);
+    ctx.strokeStyle=shade>0.6?'rgba(214,84,66,0.85)':
+      (shade>0.3?'rgba(164,40,32,0.9)':'rgba(104,20,18,0.9)');
+    ctx.lineWidth=2.1+seedRand(i*13)*1.8;
+    ctx.save();ctx.translate(x,y);ctx.rotate(a);
+    ctx.beginPath();ctx.ellipse(0,0,rr,rr*squash,0,
+      seedRand(i*17)*2,seedRand(i*17)*2+3.6+seedRand(i*19)*2.4);ctx.stroke();
+    ctx.restore();
+  }
+  /* 高光 */
+  var hg=ctx.createRadialGradient(x-r*0.4,y-r*0.45,1,x-r*0.4,y-r*0.45,r*0.8);
+  hg.addColorStop(0,'rgba(255,220,200,0.30)');hg.addColorStop(1,'rgba(255,220,200,0)');
+  ctx.fillStyle=hg;ctx.fillRect(x-r,y-r,r*2,r*2);
+  ctx.restore();
+  /* 绒毛边 */
+  ctx.strokeStyle='rgba(210,90,70,0.5)';ctx.lineWidth=0.8;
+  for(var j=0;j<26;j++){
+    var aa=seedRand(j*23.7)*Math.PI*2;
+    var l=2+seedRand(j*29)*4;
+    ctx.beginPath();
+    ctx.moveTo(x+Math.cos(aa)*r*0.98,y+Math.sin(aa)*r*0.98);
+    ctx.lineTo(x+Math.cos(aa)*(r+l),y+Math.sin(aa)*(r+l));ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ---------- 纸背纹理(程序生成,蓝晒背面) ---------- */
+function makePaperTexture(w,h,seed){
+  var c,ctx;
+  if(typeof document!=='undefined'){c=document.createElement('canvas')}
+  else{c=global.__makeCanvas(w,h)}
+  c.width=w;c.height=h;ctx=c.getContext('2d');
+  var g=ctx.createLinearGradient(0,0,w*0.3,h);
+  g.addColorStop(0,'#274b63');g.addColorStop(0.45,'#1d3a52');
+  g.addColorStop(1,'#14293e');
+  ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  var i,x,y,r;
+  /* 乳剂剥落白斑 */
+  for(i=0;i<130;i++){
+    x=seedRand(seed+i*3.1)*w;y=seedRand(seed+i*7.7)*h;
+    r=6+seedRand(seed+i*13.3)*70;
+    var bg=ctx.createRadialGradient(x,y,0,x,y,r);
+    var a=0.03+seedRand(seed+i*17)*0.13;
+    bg.addColorStop(0,'rgba(214,228,230,'+a+')');
+    bg.addColorStop(1,'rgba(214,228,230,0)');
+    ctx.fillStyle=bg;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  }
+  /* 水渍 */
+  for(i=0;i<7;i++){
+    x=seedRand(seed+500+i*31)*w;y=seedRand(seed+700+i*37)*h;
+    r=40+seedRand(seed+i*41)*110;
+    ctx.strokeStyle='rgba(190,210,214,0.055)';ctx.lineWidth=2.5;
+    ctx.beginPath();
+    for(var a2=0;a2<=Math.PI*2+0.1;a2+=0.35){
+      var rr=r*(0.82+seedRand(seed+i*43+Math.floor(a2*3))*0.3);
+      var px=x+Math.cos(a2)*rr,py=y+Math.sin(a2)*rr*0.78;
+      if(a2===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+  }
+  /* 胶带印 */
+  ctx.save();ctx.translate(w*0.82,h*0.10);ctx.rotate(0.5);
+  ctx.fillStyle='rgba(216,204,168,0.20)';ctx.fillRect(-70,-16,140,32);
+  ctx.fillStyle='rgba(216,204,168,0.10)';ctx.fillRect(-70,-16,140,7);
+  ctx.restore();
+  /* 铅笔淡痕:旧字迹 */
+  ctx.strokeStyle='rgba(200,214,220,0.06)';ctx.lineWidth=1.3;ctx.lineCap='round';
+  for(i=0;i<26;i++){
+    x=w*0.10+seedRand(seed+900+i*7)*w*0.7;
+    y=h*0.14+seedRand(seed+1100+i*11)*h*0.7;
+    ctx.beginPath();ctx.moveTo(x,y);
+    ctx.quadraticCurveTo(x+14,y-6+seedRand(i)*12,x+30+seedRand(i*3)*26,y+2);
+    ctx.stroke();
+  }
+  /* 颗粒 */
+  var id=ctx.getImageData(0,0,w,h),d=id.data;
+  for(i=0;i<d.length;i+=4){
+    var n=(seedRand(i*0.001+seed)-0.5)*26;
+    d[i]+=n;d[i+1]+=n;d[i+2]+=n;
+  }
+  ctx.putImageData(id,0,0);
+  /* 暗角 */
+  var vg=ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*0.32,w/2,h/2,Math.max(w,h)*0.78);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(2,4,10,0.62)');
+  ctx.fillStyle=vg;ctx.fillRect(0,0,w,h);
+  return c;
+}
+
+/* ---------- 已缝线段(压进乳剂) ---------- */
+function drawStitch(ctx,a,b,seed,blood){
+  /* 略带弧度的线段,两端入孔 */
+  var mx=(a.x+b.x)/2,my=(a.y+b.y)/2-2.5;
+  var pts=[];
+  for(var i=0;i<=10;i++){
+    var t=i/10;
+    pts.push({
+      x:(1-t)*(1-t)*a.x+2*(1-t)*t*mx+t*t*b.x,
+      y:(1-t)*(1-t)*a.y+2*(1-t)*t*my+t*t*b.y});
+  }
+  drawCottonThread(ctx,pts,{width:6.4,tension:1.12,seed:seed,blood:blood});
+  drawPuncture(ctx,a.x,a.y,0.55,blood?0.5:0,seed);
+  drawPuncture(ctx,b.x,b.y,0.55,0,seed+9);
+}
+
+/* ---------- 打结 ---------- */
+function drawKnot(ctx,x,y,size,seed){
+  ctx.save();
+  for(var i=0;i<5;i++){
+    var a=seedRand(seed+i*7)*Math.PI*2;
+    var pts=[];
+    for(var j=0;j<=14;j++){
+      var t=j/14,ang=a+t*Math.PI*(1.4+seedRand(seed+i)*0.8);
+      var rr=size*(0.4+0.6*Math.sin(t*Math.PI))*(0.7+seedRand(seed+i*3+j)*0.5);
+      pts.push({x:x+Math.cos(ang)*rr,y:y+Math.sin(ang)*rr*0.75});
+    }
+    drawCottonThread(ctx,pts,{width:3.6,tension:0.9,seed:seed+i*31});
+  }
+  ctx.restore();
+}
+
+global.NeedleEngine={
+  Rope:Rope,drawCottonThread:drawCottonThread,drawNeedle:drawNeedle,
+  drawPuncture:drawPuncture,drawThreadBall:drawThreadBall,
+  makePaperTexture:makePaperTexture,drawStitch:drawStitch,drawKnot:drawKnot,
+  clamp:clamp,lerp:lerp,seedRand:seedRand
+};
+})(typeof window!=='undefined'?window:globalThis);
+
+/* 缝字场景:真针真线样机 + 联机第一幕小听侧共用
+   玩法:拖针到发光针孔 → 按住刺入(纸面凹陷/裂口) → 拖开抽线 → 一针完成,字亮
+   拖太快打结(慢慢拖解开);刺太急扎手渗血。 */
+(function (global) {
+'use strict';
+var E=global.NeedleEngine;
+var clamp=E.clamp,lerp=E.lerp;
+
+function SewScene(opts){
+  opts=opts||{};
+  this.text=opts.text||'后来我想干脆把字缝回去。';
+  this.holesN=opts.holes||7;
+  this.onStitch=opts.onStitch||function(){};
+  this.onDone=opts.onDone||function(){};
+  this.sound=opts.sound||function(){};
+  this.reset();
+}
+SewScene.prototype.reset=function(){
+  this.done=0;this.dip=0;this.piercing=false;this.pull=0;
+  this.knot=0;this.blood=0;this.finished=false;
+  this.needle={x:0,y:0,vx:0,vy:0,angle:-0.9};
+  this.pointer={x:0,y:0,down:false,speed:0};this.grabbing=false;this.grabOff={x:0,y:0};
+  this.ball={x:0,y:0,r:36,rot:0};
+  this.rope=new E.Rope(26,13);       /* 线团→针眼 */
+  this.tail=new E.Rope(9,10);        /* 针眼→线尾 */
+  this.stitches=[];this.t=0;this.inited=false;
+  this.hint='';
+};
+SewScene.prototype.layout=function(w,h){
+  this.w=w;this.h=h;
+  var y=h*0.66,x0=w*0.14,x1=w*0.86;
+  this.holes=[];
+  for(var i=0;i<this.holesN;i++){
+    var t=this.holesN===1?0.5:i/(this.holesN-1);
+    this.holes.push({x:lerp(x0,x1,t),
+      y:y+Math.sin(t*Math.PI*1.6)*h*0.018});
+  }
+  if(!this.inited){
+    this.inited=true;
+    this.needle.x=Math.max(36,this.holes[0].x-30);this.needle.y=this.holes[0].y-110;
+    this.pointer.x=this.needle.x;this.pointer.y=this.needle.y;
+    this.ball.x=w*0.86;this.ball.y=h*0.86;
+    this.rope.place(this.ball.x,this.ball.y-30,-8,-4);
+    this.tail.place(this.needle.x,this.needle.y,6,9);
+  }
+  if(!this.paper||this.paper.width!==Math.round(w/2)){
+    this.paper=E.makePaperTexture(Math.max(320,Math.round(w/2)),
+      Math.max(420,Math.round(h/2)),7);
+  }
+};
+SewScene.prototype.target=function(){
+  return this.done<this.holesN?this.holes[this.done]:null;
+};
+SewScene.prototype.setPointer=function(x,y,down){
+  var dx=x-this.pointer.x,dy=y-this.pointer.y;
+  this.pointer.speed=Math.sqrt(dx*dx+dy*dy);
+  /* 按下即抓住针(全屏大命中区),保留抓取偏移,针不跳到指尖 */
+  if(down&&!this.pointer.down){
+    this.grabbing=true;
+    this.grabOff.x=this.needle.x-x;this.grabOff.y=this.needle.y-y;
+    /* 偏移过大时收拢,避免针离手指太远跟不上 */
+    var od=Math.hypot(this.grabOff.x,this.grabOff.y);
+    if(od>90){this.grabOff.x*=90/od;this.grabOff.y*=90/od}
+  }
+  if(!down)this.grabbing=false;
+  this.pointer.x=x;this.pointer.y=y;this.pointer.down=down;
+};
+SewScene.prototype.step=function(dt){
+  this.t+=dt;
+  var n=this.needle,p=this.pointer;
+  /* 针跟随手指,带惯性;打结时被拽住 */
+  var follow=this.knot>0?0.22:0.58;
+  var tx=this.grabbing?p.x+this.grabOff.x:n.x,ty=this.grabbing?p.y+this.grabOff.y:n.y;
+  if(this.piercing&&this.pull===0){var tg=this.target();if(tg){tx=tg.x;ty=tg.y}}
+  n.vx+=(tx-n.x)*follow;n.vy+=(ty-n.y)*follow;
+  n.vx*=0.62;n.vy*=0.62;
+  n.x+=n.vx;n.y+=n.vy;
+  var speed=Math.sqrt(n.vx*n.vx+n.vy*n.vy);
+  /* 针角度:静止斜置,移动时顺速度倾 */
+  var want=-0.95+clamp(n.vx*0.012,-0.35,0.35)+clamp(n.vy*0.006,-0.2,0.2);
+  if(this.piercing)want=-1.25;
+  n.angle+=(want-n.angle)*0.12;
+  /* 打结:拖太快 */
+  /* 打结只惩罚持续狂甩,正常拖/抽线不触发 */
+  if(p.down&&speed>110&&this.knot<=0&&!this.piercing&&this.pull===0){
+    this.fastFrames=(this.fastFrames||0)+1;
+    if(this.fastFrames>10){this.knot=1;this.fastFrames=0;this.sound('knot')}
+  }else this.fastFrames=0;
+  if(this.knot>0){
+    if(p.down&&speed>2&&speed<9)this.knot-=dt*0.55; /* 慢慢拖解开 */
+    if(this.knot<0)this.knot=0;
+  }
+  /* 刺入:按住且针尖在目标孔附近 */
+  var tg2=this.target();
+  var near=tg2&&Math.hypot(n.x-tg2.x,n.y-tg2.y)<46;
+  if(p.down&&near&&this.knot<=0){
+    if(!this.piercing&&p.speed>30){this.blood=Math.min(1,this.blood+0.7);
+      this.sound('blood')}
+    this.piercing=true;
+    this.dip=Math.min(1,this.dip+dt*1.7);
+    if(this.dip>=1&&this.pull===0){this.pull=0.001;this.sound('pierce')}
+  }else if(this.piercing&&this.pull>0){
+    /* 抽线:拖开针,线绷紧,一针完成 */
+    var d=Math.hypot(n.x-tg2.x,n.y-tg2.y);
+    this.pull=clamp(d/92,0,1);
+    this.dip=1-this.pull*0.85;
+    if(this.pull>=1||(!p.down&&this.pull>0.45)){
+      this.completeStitch();
+    }
+  }else{
+    this.piercing=false;this.dip=Math.max(0,this.dip-dt*3);
+  }
+  if(!p.down&&this.pull>0&&this.pull<=0.45){
+    /* 没抽完松手:针退出来,这一针不算 */
+    this.pull=0;this.piercing=false;this.dip=0;
+  }
+  /* 线团:被线拽着滚 */
+  var eye=this.eyePos();
+  var bd=Math.hypot(eye.x-this.ball.x,eye.y-this.ball.y);
+  var maxD=this.rope.seg*(this.rope.n-1)*0.92;
+  if(bd>maxD){
+    var pullA=Math.atan2(eye.y-this.ball.y,eye.x-this.ball.x);
+    var mv=(bd-maxD)*0.25;
+    this.ball.x+=Math.cos(pullA)*mv;this.ball.y+=Math.sin(pullA)*mv*0.6;
+    this.ball.rot+=mv/this.ball.r;
+    this.sound('ball');
+  }
+  this.ball.y=Math.min(this.ball.y,this.h-this.ball.r*0.9);
+  /* 绳物理 */
+  var rp=this.rope.pts;
+  rp[0].x=this.ball.x-6;rp[0].y=this.ball.y-this.ball.r*0.72;rp[0].pin=true;
+  rp[rp.length-1].x=eye.x;rp[rp.length-1].y=eye.y;rp[rp.length-1].pin=true;
+  this.rope.step(dt,1500,6,this.t);
+  var tp=this.tail.pts;
+  tp[0].x=eye.x;tp[0].y=eye.y;tp[0].pin=true;
+  this.tail.step(dt,1700,10,this.t+3);
+  /* 提示 */
+  if(this.finished)this.hint='缝完了。';
+  else if(this.knot>0)this.hint='线打结了。慢慢拖,解开它。';
+  else if(this.pull>0)this.hint='拖开,把线抽过去。';
+  else if(this.piercing)this.hint='刺进去……';
+  else if(near)this.hint='按住,刺下去。';
+  else this.hint=this.done===0?'按住针,拖到发光的针孔。':'下一针。';
+};
+SewScene.prototype.eyePos=function(){
+  var n=this.needle,len=195*(1-this.dip*0.55);
+  var d=len-13;
+  return {x:n.x+Math.cos(n.angle)*d,y:n.y+Math.sin(n.angle)*d};
+};
+SewScene.prototype.completeStitch=function(){
+  var tg=this.target();if(!tg)return;
+  var prev=this.done>0?this.holes[this.done-1]:null;
+  this.stitches.push({a:prev?{x:prev.x,y:prev.y}:
+    {x:tg.x-46,y:tg.y+16},b:{x:tg.x,y:tg.y},
+    blood:this.blood>0.3,seed:100+this.done*17});
+  this.done++;this.pull=0;this.piercing=false;this.dip=0;
+  this.blood=Math.max(0,this.blood-0.4);
+  this.sound('stitch');
+  this.onStitch(this.done/this.holesN,this.done);
+  if(this.done>=this.holesN&&!this.finished){
+    this.finished=true;this.onDone();
+  }
+};
+SewScene.prototype.completeStitchSilent=function(){
+  if(!this.holes||this.done>=this.holesN)return;
+  var tg=this.holes[this.done];
+  var prev=this.done>0?this.holes[this.done-1]:null;
+  this.stitches.push({a:prev?{x:prev.x,y:prev.y}:{x:tg.x-46,y:tg.y+16},
+    b:{x:tg.x,y:tg.y},blood:false,seed:100+this.done*17});
+  this.done++;
+  if(this.done>=this.holesN)this.finished=true;
+};
+SewScene.prototype.progress=function(){return this.done/this.holesN};
+
+SewScene.prototype.render=function(ctx,w,h,opts){
+  opts=opts||{};
+  this.layout(w,h);
+  ctx.clearRect(0,0,w,h);
+  if(this.paper)ctx.drawImage(this.paper,0,0,w,h);
+  var chars=Array.from(this.text);
+  var litFrac=this.progress()+(this.pull>0?this.pull/this.holesN:0);
+  var lit=Math.floor(chars.length*clamp(litFrac,0,1));
+  /* 正文:没缝的是反字影子,缝到哪亮到哪,笔画带线感 */
+  ctx.save();
+  ctx.textAlign='left';ctx.textBaseline='middle';
+  var fs=clamp(w*0.052,19,27);
+  ctx.font=fs+'px "Noto Serif SC","Songti SC",serif';
+  var maxW=w*0.76,x=w*0.12,y=h*0.20,lh=fs*2.0;
+  var cx=x,cy=y;
+  for(var i=0;i<chars.length;i++){
+    var ch=chars[i],cw=ctx.measureText(ch).width;
+    if(cx+cw>x+maxW){cx=x;cy+=lh}
+    if(i<lit){
+      ctx.fillStyle='rgba(238,230,214,0.96)';
+      ctx.shadowColor='rgba(0,0,0,0.85)';ctx.shadowBlur=9;
+      ctx.fillText(ch,cx,cy);
+      ctx.shadowBlur=0;
+      /* 字尾线头 */
+      ctx.strokeStyle='rgba(190,60,46,0.75)';ctx.lineWidth=1.3;
+      ctx.beginPath();ctx.moveTo(cx+cw*0.8,cy+fs*0.32);
+      ctx.quadraticCurveTo(cx+cw*1.05,cy+fs*0.5,cx+cw*0.95,cy+fs*0.72);
+      ctx.stroke();
+    }else{
+      ctx.save();
+      ctx.translate(cx+cw/2,cy);ctx.scale(-1,1);
+      ctx.fillStyle='rgba(205,220,226,0.20)';
+      ctx.fillText(ch,-cw/2,0);
+      ctx.restore();
+    }
+    cx+=cw;
+  }
+  ctx.restore();
+  /* 已缝线段 */
+  for(var s=0;s<this.stitches.length;s++){
+    var st=this.stitches[s];
+    E.drawStitch(ctx,st.a,st.b,st.seed,st.blood);
+  }
+  /* 针孔 */
+  for(var k=0;k<this.holes.length;k++){
+    var hole=this.holes[k];
+    if(k<this.done)continue;
+    var isNext=k===this.done;
+    if(isNext){
+      var pulse=0.5+0.5*Math.sin(this.t*3.4);
+      var g=ctx.createRadialGradient(hole.x,hole.y,1,hole.x,hole.y,26);
+      g.addColorStop(0,'rgba(240,217,168,'+(0.35+0.3*pulse)+')');
+      g.addColorStop(1,'rgba(240,217,168,0)');
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(hole.x,hole.y,26,0,Math.PI*2);ctx.fill();
+      E.drawPuncture(ctx,hole.x,hole.y,0.25+this.dip*0.75,
+        this.blood*0.6,50+k*13);
+    }else{
+      ctx.fillStyle='rgba(220,230,232,0.35)';
+      ctx.beginPath();ctx.arc(hole.x,hole.y,2.4,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='rgba(220,230,232,0.22)';ctx.lineWidth=1;
+      ctx.beginPath();ctx.arc(hole.x,hole.y,5,0,Math.PI*2);ctx.stroke();
+    }
+  }
+  /* 线团 + 主线 + 线尾 */
+  E.drawThreadBall(ctx,this.ball.x,this.ball.y,this.ball.r,this.ball.rot);
+  var ten=this.rope.tension();
+  E.drawCottonThread(ctx,this.rope.pts,
+    {width:7.5,tension:ten,seed:3,blood:this.blood>0.3});
+  E.drawCottonThread(ctx,this.tail.pts,
+    {width:6.5,tension:this.tail.tension(),seed:21});
+  /* 线尾散股 */
+  var tp=this.tail.pts,te=tp[tp.length-1],tpv=tp[tp.length-2];
+  var tdx=te.x-tpv.x,tdy=te.y-tpv.y,td=Math.hypot(tdx,tdy)||1;
+  ctx.save();ctx.lineCap='round';
+  for(var f=0;f<5;f++){
+    var spread=(f-2)*0.22;
+    var ca=Math.cos(spread),sa=Math.sin(spread);
+    var fx=(tdx/td)*ca-(tdy/td)*sa,fy=(tdx/td)*sa+(tdy/td)*ca;
+    ctx.strokeStyle='rgba(196,70,54,0.8)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(te.x,te.y);
+    ctx.quadraticCurveTo(te.x+fx*9,te.y+fy*9+3,te.x+fx*17,te.y+fy*17+8);
+    ctx.stroke();
+  }
+  ctx.restore();
+  /* 打结 */
+  if(this.knot>0){
+    var kp=this.rope.pts[Math.floor(this.rope.pts.length*0.62)];
+    E.drawKnot(ctx,kp.x,kp.y,13*this.knot+5,77);
+  }
+  /* 抓取反馈:按住时针身泛光圈 */
+  if(this.grabbing){
+    var mx2=this.needle.x+Math.cos(this.needle.angle)*80;
+    var my2=this.needle.y+Math.sin(this.needle.angle)*80;
+    var gg=ctx.createRadialGradient(mx2,my2,2,mx2,my2,58);
+    gg.addColorStop(0,'rgba(240,217,168,0.30)');
+    gg.addColorStop(1,'rgba(240,217,168,0)');
+    ctx.fillStyle=gg;ctx.beginPath();ctx.arc(mx2,my2,58,0,Math.PI*2);ctx.fill();
+  }
+  /* 针(最后画,压在线上;针眼处线穿过) */
+  E.drawNeedle(ctx,this.needle.x,this.needle.y,this.needle.angle,195,this.dip);
+  /* 提示一句 */
+  if(opts.hint!==false&&this.hint){
+    ctx.save();
+    ctx.font='italic '+clamp(w*0.045,16,21)+'px "Noto Serif SC",serif';
+    ctx.textAlign='center';
+    ctx.fillStyle='rgba(240,217,168,0.94)';
+    ctx.shadowColor='rgba(0,0,0,0.9)';ctx.shadowBlur=10;
+    ctx.fillText(this.hint,w/2,h*0.93);
+    ctx.restore();
+  }
+};
+
+global.SewScene=SewScene;
+})(typeof window!=='undefined'?window:globalThis);
+
+
+var AC=null;
+function snd(kind){
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==='suspended')AC.resume();
+    var t=AC.currentTime;
+    function noise(dur,freq,q,gain,type){
+      var len=AC.sampleRate*dur,buf=AC.createBuffer(1,len,AC.sampleRate);
+      var d=buf.getChannelData(0);
+      for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+      var src=AC.createBufferSource();src.buffer=buf;
+      var f=AC.createBiquadFilter();f.type=type||'bandpass';
+      f.frequency.value=freq;f.Q.value=q;
+      var g=AC.createGain();g.gain.setValueAtTime(gain,t);
+      g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+      src.connect(f);f.connect(g);g.connect(AC.destination);src.start();
+    }
+    if(kind==='pierce'){noise(0.16,900,1.2,0.5);noise(0.07,2600,2,0.25)}
+    else if(kind==='stitch'){noise(0.22,500,1,0.32,'lowpass');noise(0.1,1800,3,0.12)}
+    else if(kind==='knot'){noise(0.3,700,4,0.3)}
+    else if(kind==='blood'){noise(0.12,1400,2,0.35)}
+    else if(kind==='ball'){noise(0.18,300,1,0.10,'lowpass')}
+  }catch(e){}
+}
+
+var cv=document.getElementById('c'),ctx=cv.getContext('2d');
+var scene=new SewScene({text:'后来我想干脆把字缝回去。针线都没有，倒是能从手腕上抽出红线，我抽了一根又一根。',
+ holes:7,sound:snd,
+ onDone:function(){setTimeout(function(){scene.reset()},2600)}});
+function resize(){var d=Math.min(2,window.devicePixelRatio||1);
+ cv.width=innerWidth*d;cv.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0);
+ scene.layout(innerWidth,innerHeight)}
+addEventListener('resize',resize);resize();
+var down=false;
+function pos(e){var t=e.touches?e.touches[0]:e;return{x:t.clientX,y:t.clientY}}
+cv.style.touchAction='none';
+cv.addEventListener('pointerdown',function(e){e.preventDefault();down=true;var p=pos(e);
+ scene.setPointer(p.x,p.y,true);
+ try{cv.setPointerCapture(e.pointerId)}catch(err){}});
+addEventListener('pointermove',function(e){if(!down)return;e.preventDefault();
+ var p=pos(e);scene.setPointer(p.x,p.y,true)},{passive:false});
+addEventListener('pointerup',function(e){down=false;var p=pos(e);
+ scene.setPointer(p.x,p.y,false)});
+addEventListener('pointercancel',function(e){down=false;var p=pos(e);
+ scene.setPointer(p.x,p.y,false)});
+var last=performance.now();
+function loop(now){var dt=Math.min(0.05,(now-last)/1000);last=now;
+ scene.step(dt);scene.render(ctx,innerWidth,innerHeight);
+ requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script></body></html>
