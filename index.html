@@ -14682,7 +14682,7 @@ var gbCss=document.createElement('style');gbCss.textContent=[
 '#gb:after{content:"";position:absolute;inset:0;pointer-events:none;',
 ' background:radial-gradient(88% 72% at 50% 44%,transparent 42%,rgba(2,3,8,.78)),',
 ' repeating-linear-gradient(0deg,transparent 0 3px,rgba(0,0,0,.12) 3px 4px)}',
-'#gb .gbIn{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;',
+'#gb .gbIn{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;pointer-events:none;',
 ' padding:calc(20px + env(safe-area-inset-top,0px)) 7vw calc(18px + env(safe-area-inset-bottom,0px))}',
 '#gb .gbWho{font-family:var(--hand);font-size:16px;letter-spacing:.34em;opacity:.85;',
 ' text-shadow:0 1px 10px #000}',
@@ -14715,7 +14715,7 @@ var gbCss=document.createElement('style');gbCss.textContent=[
 ' 50%{box-shadow:0 0 16px 4px rgba(240,217,168,.55);opacity:1}}',
 '#gb .gbNeedle{position:absolute;top:2px;font-size:30px;color:#f0d9a8;pointer-events:none;',
 ' transform:translateX(-50%) rotate(32deg);text-shadow:0 2px 10px #000;transition:left .08s linear}',
-'#gb .gbNext{font-family:var(--hand);font-size:clamp(28px,7vw,38px);letter-spacing:.4em;',
+'#gb .gbNext,#gb .gbHint button{pointer-events:auto} #gb .gbNext{font-family:var(--hand);font-size:clamp(28px,7vw,38px);letter-spacing:.4em;',
 ' color:#ece4d4;background:none;border:0;cursor:pointer;padding:10px 18px 14px;',
 ' position:relative;align-self:flex-end;transform:rotate(-1.4deg);',
 ' text-shadow:0 1px 14px #000}',
@@ -15382,7 +15382,7 @@ SewScene.prototype.reset=function(){
   this.done=0;this.dip=0;this.piercing=false;this.pull=0;
   this.knot=0;this.blood=0;this.finished=false;
   this.needle={x:0,y:0,vx:0,vy:0,angle:-0.9};
-  this.pointer={x:0,y:0,down:false,speed:0};
+  this.pointer={x:0,y:0,down:false,speed:0};this.grabbing=false;this.grabOff={x:0,y:0};
   this.ball={x:0,y:0,r:36,rot:0};
   this.rope=new E.Rope(26,13);       /* 线团→针眼 */
   this.tail=new E.Rope(9,10);        /* 针眼→线尾 */
@@ -15400,7 +15400,7 @@ SewScene.prototype.layout=function(w,h){
   }
   if(!this.inited){
     this.inited=true;
-    this.needle.x=this.holes[0].x-70;this.needle.y=this.holes[0].y-90;
+    this.needle.x=Math.max(36,this.holes[0].x-30);this.needle.y=this.holes[0].y-110;
     this.pointer.x=this.needle.x;this.pointer.y=this.needle.y;
     this.ball.x=w*0.86;this.ball.y=h*0.86;
     this.rope.place(this.ball.x,this.ball.y-30,-8,-4);
@@ -15417,14 +15417,23 @@ SewScene.prototype.target=function(){
 SewScene.prototype.setPointer=function(x,y,down){
   var dx=x-this.pointer.x,dy=y-this.pointer.y;
   this.pointer.speed=Math.sqrt(dx*dx+dy*dy);
+  /* 按下即抓住针(全屏大命中区),保留抓取偏移,针不跳到指尖 */
+  if(down&&!this.pointer.down){
+    this.grabbing=true;
+    this.grabOff.x=this.needle.x-x;this.grabOff.y=this.needle.y-y;
+    /* 偏移过大时收拢,避免针离手指太远跟不上 */
+    var od=Math.hypot(this.grabOff.x,this.grabOff.y);
+    if(od>90){this.grabOff.x*=90/od;this.grabOff.y*=90/od}
+  }
+  if(!down)this.grabbing=false;
   this.pointer.x=x;this.pointer.y=y;this.pointer.down=down;
 };
 SewScene.prototype.step=function(dt){
   this.t+=dt;
   var n=this.needle,p=this.pointer;
   /* 针跟随手指,带惯性;打结时被拽住 */
-  var follow=this.knot>0?0.10:0.42;
-  var tx=p.x,ty=p.y;
+  var follow=this.knot>0?0.22:0.58;
+  var tx=this.grabbing?p.x+this.grabOff.x:n.x,ty=this.grabbing?p.y+this.grabOff.y:n.y;
   if(this.piercing&&this.pull===0){var tg=this.target();if(tg){tx=tg.x;ty=tg.y}}
   n.vx+=(tx-n.x)*follow;n.vy+=(ty-n.y)*follow;
   n.vx*=0.62;n.vy*=0.62;
@@ -15435,16 +15444,18 @@ SewScene.prototype.step=function(dt){
   if(this.piercing)want=-1.25;
   n.angle+=(want-n.angle)*0.12;
   /* 打结:拖太快 */
-  if(p.down&&speed>26&&this.knot<=0&&!this.piercing){
-    this.knot=1;this.sound('knot');
-  }
+  /* 打结只惩罚持续狂甩,正常拖/抽线不触发 */
+  if(p.down&&speed>110&&this.knot<=0&&!this.piercing&&this.pull===0){
+    this.fastFrames=(this.fastFrames||0)+1;
+    if(this.fastFrames>10){this.knot=1;this.fastFrames=0;this.sound('knot')}
+  }else this.fastFrames=0;
   if(this.knot>0){
     if(p.down&&speed>2&&speed<9)this.knot-=dt*0.55; /* 慢慢拖解开 */
     if(this.knot<0)this.knot=0;
   }
   /* 刺入:按住且针尖在目标孔附近 */
   var tg2=this.target();
-  var near=tg2&&Math.hypot(n.x-tg2.x,n.y-tg2.y)<30;
+  var near=tg2&&Math.hypot(n.x-tg2.x,n.y-tg2.y)<46;
   if(p.down&&near&&this.knot<=0){
     if(!this.piercing&&p.speed>30){this.blood=Math.min(1,this.blood+0.7);
       this.sound('blood')}
@@ -15454,7 +15465,7 @@ SewScene.prototype.step=function(dt){
   }else if(this.piercing&&this.pull>0){
     /* 抽线:拖开针,线绷紧,一针完成 */
     var d=Math.hypot(n.x-tg2.x,n.y-tg2.y);
-    this.pull=clamp(d/110,0,1);
+    this.pull=clamp(d/92,0,1);
     this.dip=1-this.pull*0.85;
     if(this.pull>=1||(!p.down&&this.pull>0.45)){
       this.completeStitch();
@@ -15492,7 +15503,7 @@ SewScene.prototype.step=function(dt){
   else if(this.pull>0)this.hint='拖开,把线抽过去。';
   else if(this.piercing)this.hint='刺进去……';
   else if(near)this.hint='按住,刺下去。';
-  else this.hint=this.done===0?'拖着针,到发光的针孔。':'下一针。';
+  else this.hint=this.done===0?'按住针,拖到发光的针孔。':'下一针。';
 };
 SewScene.prototype.eyePos=function(){
   var n=this.needle,len=195*(1-this.dip*0.55);
@@ -15613,6 +15624,15 @@ SewScene.prototype.render=function(ctx,w,h,opts){
     var kp=this.rope.pts[Math.floor(this.rope.pts.length*0.62)];
     E.drawKnot(ctx,kp.x,kp.y,13*this.knot+5,77);
   }
+  /* 抓取反馈:按住时针身泛光圈 */
+  if(this.grabbing){
+    var mx2=this.needle.x+Math.cos(this.needle.angle)*80;
+    var my2=this.needle.y+Math.sin(this.needle.angle)*80;
+    var gg=ctx.createRadialGradient(mx2,my2,2,mx2,my2,58);
+    gg.addColorStop(0,'rgba(240,217,168,0.30)');
+    gg.addColorStop(1,'rgba(240,217,168,0)');
+    ctx.fillStyle=gg;ctx.beginPath();ctx.arc(mx2,my2,58,0,Math.PI*2);ctx.fill();
+  }
   /* 针(最后画,压在线上;针眼处线穿过) */
   E.drawNeedle(ctx,this.needle.x,this.needle.y,this.needle.angle,195,this.dip);
   /* 提示一句 */
@@ -15659,15 +15679,15 @@ function gbEnsureScene(){
 }
 var gbDown=false;
 gbCanvas.addEventListener('pointerdown',function(e){
-  if(MP.role!=='guest'||GB.phase!=='sew')return;
+  if(MP.role!=='guest'||GB.phase!=='sew')return;e.preventDefault();
   gbDown=true;try{audioInit()}catch(err){}
   var s=gbEnsureScene();if(s)s.setPointer(e.clientX,e.clientY,true);
   try{gbCanvas.setPointerCapture(e.pointerId)}catch(err){}
 });
-gbCanvas.addEventListener('pointermove',function(e){
-  if(MP.role!=='guest')return;
-  var s=gbEnsureScene();if(s)s.setPointer(e.clientX,e.clientY,gbDown);
-});
+addEventListener('pointermove',function(e){
+  if(MP.role!=='guest'||!gbDown)return;e.preventDefault();
+  var s=gbEnsureScene();if(s)s.setPointer(e.clientX,e.clientY,true);
+},{passive:false});
 addEventListener('pointerup',function(e){
   if(!gbDown)return;gbDown=false;
   var s=gbScene;if(s)s.setPointer(e.clientX,e.clientY,false);
