@@ -3,6 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+/* 版本分流:首帧前定版,不闪一下再切换。
+   封面手动选择(存 zai-ui-mode) > 单文件强制版(__FORCE_MODE) > 自动识别。
+   自动识别:触屏粗指针,或带触摸的窄屏 = 手机版;其余 = 电脑版。 */
+(function(){try{
+  var pref='';try{pref=localStorage.getItem('zai-ui-mode')||''}catch(e){}
+  var force=window.__FORCE_MODE||'';
+  var coarse=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
+  var touchNarrow=('ontouchstart' in window)&&Math.min(innerWidth,screen.width||innerWidth)<=820;
+  var auto=(coarse||touchNarrow)?'mobile':'desktop';
+  var mode=(pref==='mobile'||pref==='desktop')?pref:
+    ((force==='mobile'||force==='desktop')?force:auto);
+  window.__UI_MODE=mode;window.__UI_MODE_AUTO=auto;window.__UI_MODE_PREF=pref;
+  document.documentElement.classList.add(mode==='mobile'?'mode-mobile':'mode-desktop');
+}catch(e){window.__UI_MODE='desktop';
+  document.documentElement.classList.add('mode-desktop')}})();
+</script>
 <meta name="color-scheme" content="dark">
 <meta name="google" content="notranslate">
 <link rel="icon" href="data:,">
@@ -1492,7 +1509,7 @@ body.ask-open #puzzleCard{display:none!important}
 }
 </style>
 </head>
-<body>
+<body translate="no" class="notranslate">
 <div id="scene" aria-hidden="true">
   <div id="sceneFill"></div>
   <div class="layer" id="layerA"></div><div class="layer" id="layerB"></div>
@@ -1521,6 +1538,7 @@ body.ask-open #puzzleCard{display:none!important}
       <button id="coverBookBtn">私人读本</button>
       <button id="coverSetBtn">设置</button>
     </nav>
+    <div id="modeSwitch" role="group" aria-label="版本切换"><span>版本</span><button id="modeMobileBtn" type="button" aria-pressed="false">手机版</button><button id="modeDesktopBtn" type="button" aria-pressed="false">电脑版</button></div>
   </div>
 </section>
 
@@ -1582,6 +1600,7 @@ body.ask-open #puzzleCard{display:none!important}
 <script>
 'use strict';
 /* 原文:用户亲写,完整保留,不改写不删减 */
+var MOBILE_MODE=(window.__UI_MODE==='mobile');
 /* 音乐:Hush After Goodbye(casper.tw 免费音乐库,免费可商用),内嵌单文件 */
 /* EMBED_MUSIC in assets-music.js */
 var ACTS = [
@@ -3137,7 +3156,7 @@ function setScene(n,instant){
     if(!S.settings.still)on.classList.add('push');
     on.classList.add('on');
     off.classList.remove('on');
-    if(!S.settings.still&&off.style.backgroundImage){
+    if(!MOBILE_MODE&&!S.settings.still&&off.style.backgroundImage){
       off.style.opacity='.16';off.style.mixBlendMode='screen';
       setTimeout(function(){off.style.opacity='';off.style.mixBlendMode=''},4200);
     }
@@ -3180,7 +3199,7 @@ function parStep(now){
   if(parX!==parTX||parY!==parTY)parRaf=requestAnimationFrame(parStep);
 }
 document.addEventListener('pointermove',function(e){
-  if(S.settings.still||document.hidden)return;
+  if(MOBILE_MODE||e.pointerType==='touch'||S.settings.still||document.hidden)return;
   parTX=(e.clientX/innerWidth-.5)*-9;parTY=(e.clientY/innerHeight-.5)*-6;
   if(!parRaf)parRaf=requestAnimationFrame(parStep);
 },{passive:true});
@@ -3994,6 +4013,7 @@ function scheduleAuto(n){
   if(document.querySelector('.redBlank'))wait+=7500;
   if(ix&&!ix.hidden)wait+=6000;
   if(!$('photo').hidden)wait+=5500;
+  if(MOBILE_MODE)wait=Math.round(wait*1.35);
   autoTimer=setTimeout(function(){advance()},wait);
 }
 var preActLock=false;
@@ -5817,7 +5837,9 @@ $('soundBtn').onclick=function(){
   else{ambKind='__off';ambTimers.forEach(clearInterval);ambTimers=[];
     ambNodes.forEach(function(n){try{n.g.gain.setTargetAtTime(0,AC.currentTime,.3)}catch(e){}})}
 };
+var stageSwipeAt=0;
 $('stage').addEventListener('click',function(e){
+  if(Date.now()-stageSwipeAt<450)return;
   if(e.target.closest('.ch')||e.target.closest('button'))return;
   audioInit();advance();
 });
@@ -5831,6 +5853,7 @@ $('stage').addEventListener('pointerup',function(e){
   var dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y;
   swipeStart=null;
   if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.6){
+    stageSwipeAt=Date.now();
     if(dx<0)advance();else openLookback();   /* 后滑是回望,不是上一页 */
   }
 });
@@ -5879,8 +5902,10 @@ function threadCanvas(){return $('thread')}
 function thDpr(){return Math.min(devicePixelRatio||1,1.5)}
 function threadResize(){
   var cv=threadCanvas();if(!cv)return;
-  cv.width=Math.round(innerWidth*thDpr());
-  cv.height=Math.round(innerHeight*thDpr());
+  var w=Math.round(innerWidth*thDpr()),h=Math.round(innerHeight*thDpr());
+  /* 地址栏伸缩只改高度一截:不重置画布,免得红线整幅闪一下 */
+  if(cv.width===w&&cv.height&&Math.abs(cv.height-h)<160*thDpr())return;
+  cv.width=w;cv.height=h;
   drawThread();
 }
 /* 针脚先攒进透明度桶,整幅红线最后每桶描一笔——
@@ -7032,6 +7057,7 @@ var trailPts=[],trailRaf=0,trailLastDraw=0;
 function trailResize(){
   var cv=$('trail');if(!cv)return;
   /* 轨迹是虚线针脚,DPR 1 足够;原来全屏 Retina 画布每帧清屏重描 */
+  if(cv.width===innerWidth&&cv.height&&Math.abs(cv.height-innerHeight)<160)return;
   cv.width=innerWidth;cv.height=innerHeight;
 }
 function trailDraw(now){
@@ -7071,7 +7097,7 @@ function trailDraw(now){
   if(trailPts.length>1)trailRaf=requestAnimationFrame(trailDraw);
 }
 document.addEventListener('pointermove',function(e){
-  if(S.settings.still||S.settings.threadOff||document.hidden)return;
+  if(MOBILE_MODE||e.pointerType==='touch'||S.settings.still||S.settings.threadOff||document.hidden)return;
   if(e.pointerType==='mouse'&&e.buttons!==0&&e.target.closest&&e.target.closest('button,input,canvas'))return;
   var last=trailPts[trailPts.length-1];
   if(last&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<13)return;
@@ -7277,7 +7303,7 @@ document.addEventListener('focusout',function(e){
 var ambDropUntil=0;
 var GL={lastName:'',cooldownUntil:Date.now()+26000,wasInGame:false,flipQueued:false};
 function glitchOff(){
-  return S.settings.reduceFlash||S.settings.still||
+  return MOBILE_MODE||S.settings.reduceFlash||S.settings.still||
     (window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
 function inYouthSeg(){
@@ -7516,7 +7542,7 @@ function uiChromeBusy(){
   return !!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.offsetParent!==null);
 }
 function armUiIdle(force){
-  if(!uiTouched)return;
+  if(MOBILE_MODE||!uiTouched)return;
   var now=Date.now();
   if(!force&&now-uiLastArm<500)return;   /* 鼠标连动时不用反复 clear/set 计时器 */
   uiLastArm=now;
@@ -7850,7 +7876,7 @@ window.__game={NODES:NODES,ACTS:ACTS,get S(){return S},
 (function(){
 'use strict';
 function calm(){return !!(S.settings&&S.settings.calmHorror)}
-function flashOff(){return calm()||S.settings.reduceFlash||S.settings.still||
+function flashOff(){return MOBILE_MODE||calm()||S.settings.reduceFlash||S.settings.still||
   (window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}
 function inGame(){return !$('game').hidden||!$('prologue').hidden||doorOpen()}
 function baseName(){
@@ -8306,7 +8332,8 @@ setInterval(function(){
 setInterval(function(){
   var now=Date.now();
   intensity=calcIntensity();
-  vig.style.opacity=String(intensity*(calm()?.22:.58));
+  var _vo=(Math.round(intensity*(calm()?.22:.58)*50)/50).toFixed(2);
+  if(vig._o!==_vo){vig._o=_vo;vig.style.opacity=_vo}
   document.body.classList.toggle('h-vein',!calm()&&intensity>.34&&inGame());
   heartbeat(now);
   if(!calm()&&intensity>.4&&AC&&S.settings.sound&&inGame()&&Math.random()<.012)
@@ -8316,17 +8343,23 @@ setInterval(function(){
     var kind=sceneFor(currentNode)[2];
     var wallish=(kind==='names'||kind==='wall'||currentNode.c===1||currentNode.c===4);
     var wh=wallHeightFor(currentNode);
-    wallSh.style.opacity=wallish?String(.25+intensity*.4):'0';
-    wallSh.style.height=wallish?Math.min(88,wh*.62+13)+'%':'0';
+    var _wo=wallish?(Math.round((.25+intensity*.4)*50)/50).toFixed(2):'0';
+    var _wh=wallish?Math.round(Math.min(88,wh*.62+13))+'%':'0';
+    if(wallSh._o!==_wo){wallSh._o=_wo;wallSh.style.opacity=_wo}
+    if(wallSh._h!==_wh){wallSh._h=_wh;wallSh.style.height=_wh}
     /* 窗外多一层影子 */
     var winny=(currentNode.c===1||currentNode.c===4);
-    winSh.style.opacity=winny?String(.3+intensity*.45):'0';
-    winSh.style.transform='translateX('+(-intensity*3.2)+'vw)';
+    var _no=winny?(Math.round((.3+intensity*.45)*50)/50).toFixed(2):'0';
+    var _nt='translateX('+(-Math.round(intensity*32)/10)+'vw)';
+    if(winSh._o!==_no){winSh._o=_no;winSh.style.opacity=_no}
+    if(winSh._t!==_nt){winSh._t=_nt;winSh.style.transform=_nt}
     /* 反射慢半拍:窗玻璃/镜面里的画面迟到 */
     var layer=document.querySelector('#scene .layer.on');
-    if(layer&&layer.style.backgroundImage&&
+    if(!MOBILE_MODE&&layer&&layer.style.backgroundImage&&
        (currentNode.c===1||currentNode.c===3)){
-      refl.style.backgroundImage=layer.style.backgroundImage;
+      if(refl._bg!==layer.style.backgroundImage){
+        refl._bg=layer.style.backgroundImage;
+        refl.style.backgroundImage=layer.style.backgroundImage}
       refl.style.opacity=calm()?'0':'.1';
     }else refl.style.opacity='0';
   }else{wallSh.style.opacity='0';winSh.style.opacity='0';refl.style.opacity='0'}
@@ -8393,6 +8426,7 @@ setInterval(function(){
   }
 },1000);
 document.addEventListener('pointermove',function(e){
+  if(MOBILE_MODE||e.pointerType==='touch')return;
   if(refl.style.opacity!=='0'&&refl.style.opacity!=='')
     refl.style.transform='scaleX(-1) translate('+
       ((e.clientX/innerWidth-.5)*-14).toFixed(1)+'px,'+
@@ -8626,6 +8660,11 @@ function paintHud(){
     String((42-S.sanity)/42*(calm()?.3:.72)):'0';
 }
 function paintInv(){
+  var _sig=(!inGame()||!$('cover').hidden||!$('ask').hidden||voicesOpen()||doorOpen()||
+    !$('lookback').hidden||!$('bookSheet').hidden||!$('setSheet').hidden||
+    !$('prologue').hidden||!$('finalScene').hidden||!$('blankRelation').hidden)
+    ?'':Object.keys(ITEMS).map(function(k){return S.items[k]||0}).join(',');
+  if(inv._sig===_sig)return;inv._sig=_sig;
   inv.replaceChildren();
   if(!inGame()||!$('cover').hidden)return;
   if(!$('ask').hidden||voicesOpen()||doorOpen()||!$('lookback').hidden
@@ -10201,6 +10240,7 @@ function xCheckMissed(){
 /* ---------- 声音靠近隐藏点 ---------- */
 var xNearT=0,xMurmurT=0;
 document.addEventListener('pointermove',function(e){
+  if(MOBILE_MODE||e.pointerType==='touch')return;
   var now=Date.now();
   if(now-xNearT<110)return;xNearT=now;
   if(xHot.hidden)return;
@@ -10935,15 +10975,140 @@ body.ask-open #guideHint,body.ask-open #puzzleCard{
   #stage{padding:13vh 6vw 15vh 44px}
 }
 </style>
+<!-- ===== 手机版 / 电脑版 =====
+     同一链接自动识别:手机版关随机闪烁/抽帧/视差/轨迹画布/全屏混合与模糊层,
+     正文整段立现,界面不自动隐藏,地址栏伸缩不重排正文;
+     电脑版保留完整效果。封面可手动切换,选择会记住。
+     手机乱闪根因(电脑不触发):
+     1) 触摸拖动同时触发视差写变量、全屏轨迹画布 30fps 清屏重描、物件靠近判定,
+        叠在 mix-blend 全屏层下,手机 GPU 每帧整屏重合成;
+     2) 恐怖层每秒改全屏 inset 大阴影/墙影/窗影的 opacity/height 且带数秒过渡,
+        等于常开全屏动画;反射层还是全屏模糊镜像图跟手指走;
+     3) 界面 3 秒自动隐藏:手指点一下唤醒、3 秒又藏,顶栏底栏反复闪;
+     4) 地址栏伸缩触发 resize,红线/轨迹画布被清空重画;
+     5) steps() 呼吸动画(暗角/灯光/封面字距/反义字辉光/继续微光)整屏或整行重绘;
+     6) 滑动推进后 click 又推进一次,正文连跳两段像闪。 -->
+<style>
+/* 封面版本切换(两版都有) */
+#modeSwitch{margin-top:4.5vh;display:flex;gap:18px;align-items:center;justify-content:center;
+  font-family:var(--hand);font-size:16px;letter-spacing:.24em;color:rgba(185,172,151,.72);
+  text-shadow:0 1px 10px rgba(0,0,0,.9)}
+#modeSwitch button{font-family:var(--hand);font-size:17px;letter-spacing:.24em;min-height:44px;
+  padding:8px 6px 10px;color:rgba(236,228,212,.62);text-shadow:0 1px 10px rgba(0,0,0,.95)}
+#modeSwitch button[aria-pressed="true"]{color:#f0d9a8;
+  text-decoration:underline dashed rgba(205,58,46,.85);
+  text-underline-offset:7px;text-decoration-thickness:1.5px}
+/* ---------- 手机版:稳定优先 ---------- */
+html.mode-mobile,html.mode-mobile body{height:100svh;overscroll-behavior:none}
+html.mode-mobile #cover .menu{margin-top:5vh}
+html.mode-mobile #modeSwitch{margin-top:2.5vh}
+html.mode-mobile #xCover{margin-top:2.5vh}
+html.mode-mobile button{touch-action:manipulation}
+html.mode-mobile #stage{overscroll-behavior:contain;touch-action:pan-y;
+  -webkit-overflow-scrolling:touch;padding:13svh 6vw 15svh 44px}
+html.mode-mobile #ix{max-height:38svh}
+html.mode-mobile #ask,html.mode-mobile #ask[data-dist="near"],
+html.mode-mobile #ask[data-dist="far"],html.mode-mobile #ask[data-dist="blur"],
+html.mode-mobile #ask[data-dist="inner"]{max-height:70svh}
+/* 全屏混合/模糊/大阴影层:退成普通静态层,不再整屏重合成 */
+html.mode-mobile *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html.mode-mobile #grade,html.mode-mobile #scene .leak,html.mode-mobile #scene .practical,
+html.mode-mobile #daylight,html.mode-mobile #ghostFigure,html.mode-mobile .ghost,
+html.mode-mobile #afterimage,html.mode-mobile #glitchCold,html.mode-mobile #glitchLight,
+html.mode-mobile #photo .phDamage,html.mode-mobile #photo .phHand.relWord{
+  mix-blend-mode:normal!important}
+html.mode-mobile #scene .leak{opacity:.26}
+html.mode-mobile #scene .practical.on{opacity:.34}
+html.mode-mobile #daylight{opacity:.12!important}
+html.mode-mobile #softSpot,html.mode-mobile #ghostFigure{filter:none!important}
+html.mode-mobile #reflectLag{display:none!important}
+html.mode-mobile #trail{display:none!important}
+html.mode-mobile #gazeShade.person{background:linear-gradient(90deg,transparent 34%,rgba(0,0,0,.42) 58%,rgba(0,0,0,.72) 82%)}
+html.mode-mobile #horrorVig,html.mode-mobile #sanityVig{box-shadow:none!important;
+  background:radial-gradient(115% 90% at 50% 46%,transparent 52%,rgba(5,2,2,.78) 100%);
+  transition:none!important}
+html.mode-mobile #wallShadow,html.mode-mobile #winShadow{transition:none!important}
+html.mode-mobile #grain{animation:none!important;opacity:.05!important}
+/* 场景图:不再挂滤镜与推近,交叉淡入缩短 */
+html.mode-mobile #scene .layer{filter:none!important;transition:opacity .35s ease!important;
+  will-change:auto!important}
+html.mode-mobile #scene .layer.on{will-change:auto!important}
+html.mode-mobile #scene .layer.push{animation:none!important}
+html.mode-mobile #scene{transition:none!important}
+/* 常开 steps 呼吸/抽帧动画:手机版全关,画面静止 */
+html.mode-mobile #vignette,html.mode-mobile #cover h1,
+html.mode-mobile body.lamp-cycle #scene .practical,
+html.mode-mobile #ghostFigure.on-window,html.mode-mobile #ghostFigure.on-hutong,
+html.mode-mobile #gazeShade.person,html.mode-mobile #gazeShade.window,
+html.mode-mobile body[data-gaze="person"] .line.dialogue,
+html.mode-mobile .ch.drown.seen,html.mode-mobile .line.drown-line .ch.seen,
+html.mode-mobile .line.joke-hand .ch.seen,html.mode-mobile .ch.q-tremble,
+html.mode-mobile .line.door-extinguish .ch.door-glow.seen,
+html.mode-mobile .line.edge-vanish,html.mode-mobile #textWrap.clocked:after,
+html.mode-mobile #bookSheet .entry,html.mode-mobile #photo .phHand.relWord,
+html.mode-mobile .ch.flip.seen,html.mode-mobile #ask .q .ch.flip,
+html.mode-mobile .ch.flip:after,html.mode-mobile .redBlank input.rbInput,
+html.mode-mobile #verbs #nextBtn,html.mode-mobile #ask .goBtn,
+html.mode-mobile #verbs #nextBtn::after,html.mode-mobile .channel .c-line:after,
+html.mode-mobile #ask button::after,html.mode-mobile #ix button::after,
+html.mode-mobile #prologue button::after,html.mode-mobile #doorVerbs button::after,
+html.mode-mobile #voices .v-foot button::after,html.mode-mobile #blankRelation button::after,
+html.mode-mobile #finalScene .finalChoices button::after,
+html.mode-mobile body.h-vein #thread,
+html.mode-mobile #finalScene.silence-sewing .finalBgGate,
+html.mode-mobile #finalScene.to-silence .finalBgGate,
+html.mode-mobile body.gl-flicker #scene,html.mode-mobile body.gl-crowd-flicker #scene,
+html.mode-mobile body.gl-youth #scene,html.mode-mobile body.gl-rewind #scene,
+html.mode-mobile body.gl-lamp #glitchLight,html.mode-mobile .gl-mirror,
+html.mode-mobile #thread.gl-move,html.mode-mobile #stage.act-flip #textWrap,
+html.mode-mobile body.screen-shake #scene{animation:none!important}
+html.mode-mobile #cover h1{letter-spacing:.14em}
+html.mode-mobile .line.edge-vanish{opacity:.86;filter:none;
+  -webkit-mask-image:none;mask-image:none}
+html.mode-mobile #textWrap.clocked:after{display:none}
+html.mode-mobile .ch[data-voice="crowd"].seen,
+html.mode-mobile #voices .channel .c-line{filter:none!important}
+/* 正文整段立现:不淡入、不逐字 */
+html.mode-mobile #textWrap .line,html.mode-mobile #prologue .p-line{
+  animation:none!important;opacity:1!important}
+html.mode-mobile #textWrap .line .ch{animation:none!important;opacity:1!important;
+  filter:none!important;transition:none!important}
+html.mode-mobile #textWrap .line .ch.gone{opacity:.45!important}
+/* 界面不自动隐藏;选择其余淡出但不模糊重绘 */
+html.mode-mobile body.ui-idle header .tools,html.mode-mobile body.ui-idle #chapter,
+html.mode-mobile body.ui-idle #verbs,html.mode-mobile body.ui-idle #hint,
+html.mode-mobile body.ui-idle #cover .menu{opacity:1!important;filter:none!important;
+  pointer-events:auto!important}
+html.mode-mobile body.ui-idle #verbs button:not(#nextBtn){opacity:1!important}
+html.mode-mobile .choice{transition:opacity .25s ease,color .25s ease}
+html.mode-mobile .choice-group.has-focus .choice:not(.choice-focus){
+  filter:none!important;opacity:.12!important}
+</style>
 <script>
 (function(){'use strict';
 try{
   document.documentElement.setAttribute('translate','no');
   document.documentElement.classList.add('notranslate');
   if(document.body){document.body.setAttribute('translate','no');
-    document.body.classList.add('notranslate')}
-}catch(e){}
-})();
+    document.body.classList.add('notranslate');
+    if(window.__UI_MODE==='mobile')document.body.classList.remove('ui-idle')}
+  var mb=document.getElementById('modeMobileBtn'),
+      db=document.getElementById('modeDesktopBtn');
+  function paint(){
+    if(mb)mb.setAttribute('aria-pressed',window.__UI_MODE==='mobile'?'true':'false');
+    if(db)db.setAttribute('aria-pressed',window.__UI_MODE==='desktop'?'true':'false');
+  }
+  function choose(mode){
+    if(window.__UI_MODE===mode)return;
+    try{localStorage.setItem('zai-ui-mode',mode)}catch(e){}
+    location.reload();
+  }
+  if(mb)mb.addEventListener('click',function(e){e.stopPropagation();choose('mobile')});
+  if(db)db.addEventListener('click',function(e){e.stopPropagation();choose('desktop')});
+  paint();
+  window.__uiMode=function(){return{mode:window.__UI_MODE,
+    auto:window.__UI_MODE_AUTO,pref:window.__UI_MODE_PREF||''}};
+}catch(e){}})();
 </script>
 </body>
 </html>
