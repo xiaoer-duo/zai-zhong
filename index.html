@@ -15762,6 +15762,230 @@ gbHandle=function(m){
   _gbHandle2(m);
 };
 
+
+/* ===== 第一幕两边玩法做全 (2026-12-26 张听听批准) =====
+   小耳:回望/闭眼听/擦照片/按住稳针/选择不汇合/沉默/选字
+   小听:真针缝/缺口选字定句意/改字渗血/捡删字缝回/假指引/放下针(不缝)
+   真互动:对方动作实时改变你这边;挂机卡在选择/缝页;做错对方出事。 */
+(function(){
+var X={look:false,eyes:false,wipe:0,holdPaper:false,holdSince:0,wrinkle:false,
+ choice:{},path:[],gap:'',gapBy:'',edit:null,dropped:[],bag:[],fake:null,
+ needleDown:false,scatter:0,believed:null,hostWord:''};
+window.__gbx=X;
+var css=document.createElement('style');css.textContent=[
+'#gbActs{position:absolute;z-index:5;display:flex;flex-direction:column;gap:18px;top:22vh}',
+'#gb.host #gbActs{left:3.5vw}#gb.guest #gbActs{right:3.5vw;text-align:right}',
+'#gbActs button{background:none;border:0;color:#ece4d4;font-family:var(--hand);',
+' font-size:clamp(17px,4.6vw,21px);letter-spacing:.22em;cursor:pointer;padding:6px 2px;',
+' text-shadow:0 1px 12px #000;opacity:.88;transform:rotate(-1.2deg);pointer-events:auto}',
+'#gbActs button.on{color:#f0d9a8;opacity:1;text-decoration:underline;text-decoration-color:#c22a1e;text-underline-offset:6px}',
+'#gbActs button:disabled{opacity:.3}',
+'#gbChoices{position:absolute;z-index:6;left:0;right:0;bottom:15vh;display:none;',
+' flex-direction:column;align-items:center;gap:14px}',
+'#gbChoices.on{display:flex}',
+'#gbChoices button{background:none;border:0;color:#ece4d4;font-family:var(--hand);',
+' font-size:clamp(20px,5.4vw,26px);letter-spacing:.18em;cursor:pointer;pointer-events:auto;',
+' text-shadow:0 1px 14px #000}',
+'#gbChoices button:hover{color:#f0d9a8}',
+'#gbFake{position:absolute;z-index:6;top:12vh;left:50%;transform:translateX(-50%);',
+' font-family:SimSun,serif;font-size:17px;letter-spacing:.3em;color:#ddd;background:rgba(10,10,14,.55);',
+' padding:8px 18px;display:none;pointer-events:auto;cursor:pointer}',
+'#gbFake.on{display:block}',
+'#gbDrop{position:absolute;z-index:6;font-family:var(--hand);font-size:30px;color:#f0d9a8;',
+' text-shadow:0 0 16px rgba(194,42,30,.9);cursor:pointer;display:none;pointer-events:auto;',
+' animation:gbBreath 1.6s ease-in-out infinite}',
+'#gbDrop.on{display:block}',
+'#gb.eyes .gbBg{filter:brightness(.12)!important}',
+'#gb.eyes .gbText{opacity:.25}',
+'#gb.look .gbBg{transform:scaleX(-1);filter:sepia(.5) brightness(.5)!important}',
+'#gb.wrinkle .gbText{transform:skewX(-2deg) scaleY(.97)}',
+'#gb.scatter .gbCh.lit{transform:translateY(6px) rotate(4deg);opacity:.55}',
+'#gb .gbCh.edited{color:#ff7a5c}',
+'#gb .gbCh.gapword{color:#f0d9a8;text-decoration:underline;text-decoration-color:#c22a1e}'
+].join('\n');document.head.appendChild(css);
+var acts=document.createElement('div');acts.id='gbActs';gbEl.appendChild(acts);
+var choicesEl=document.createElement('div');choicesEl.id='gbChoices';gbEl.appendChild(choicesEl);
+var fakeEl=document.createElement('div');fakeEl.id='gbFake';gbEl.appendChild(fakeEl);
+var dropEl=document.createElement('div');dropEl.id='gbDrop';gbEl.appendChild(dropEl);
+function host(){return MP.role==='host'}
+function sendX(kind,data){var m={t:'gb_act',kind:kind,page:GB.page};for(var k in data)m[k]=data[k];send(m)}
+function hint(t){var h=$('gbHint');if(h)h.textContent=t}
+var CHOICES=[
+ ['往胡同深处走','站在原地听','什么都不说'],
+ ['回头看她','不回头','闭上眼'],
+ ['把字擦出来','让它脏着','沉默'],
+ ['快一点','慢一点','别走了']];
+function choiceFor(page){return CHOICES[page%CHOICES.length]}
+function renderActs(){
+ acts.innerHTML='';choicesEl.className='';choicesEl.innerHTML='';
+ if(!GB.active||GB.phase==='wait'||GB.phase==='done')return;
+ var defs=host()?[['look','回望'],['eyes','闭眼听'],['wipe','擦照片'],['paper','按住纸面']]
+   :[['gap','缺口选字'],['edit','改一个字'],['fake','发假指引'],['down','放下针']];
+ defs.forEach(function(d){
+  var b=document.createElement('button');b.textContent=d[1];b.dataset.act=d[0];
+  if((d[0]==='look'&&X.look)||(d[0]==='eyes'&&X.eyes)||(d[0]==='down'&&X.needleDown))b.className='on';
+  b.onclick=function(){doAct(d[0])};
+  if(d[0]==='paper'){b.onpointerdown=function(){paper(true)};
+   b.onpointerup=b.onpointerleave=function(){paper(false)}}
+  acts.appendChild(b);
+ });
+ /* 小耳读完必须选择(含沉默),不选卡住;选择改变后续红字行,不汇合 */
+ if(host()&&GB.phase==='read'&&!X.choice[GB.page]){
+  choicesEl.className='on';
+  choiceFor(GB.page).forEach(function(c,i){
+   var b=document.createElement('button');b.textContent=c;
+   b.onclick=function(){pickChoice(c)};choicesEl.appendChild(b)});
+  var nb=$('gbNext');if(nb)nb.hidden=true;
+  hint('选一个。或者选沉默。她在背面等你选。');
+ }
+ if(!host()&&GB.phase==='read'&&!X.choice[GB.page])
+  hint('她在正面选。选完,你才缝得下去。');
+ /* 删字实体:小听可捡 */
+ if(!host()&&X.dropped.length){
+  dropEl.className='on';dropEl.textContent=X.dropped[0];
+  dropEl.style.left=(30+GB.page*6)+'%';dropEl.style.top='58%';
+  dropEl.onclick=function(){var ch=X.dropped.shift();X.bag.push(ch);
+   sendX('pick',{ch:ch});hint('捡起「'+ch+'」。攒着,能缝回去。');renderActs()};
+ }else dropEl.className='';
+ gbEl.classList.toggle('eyes',!!X.eyes&&host());
+ gbEl.classList.toggle('look',!!X.look);
+ gbEl.classList.toggle('wrinkle',!!X.wrinkle);
+ gbEl.classList.toggle('scatter',Date.now()<X.scatter);
+}
+function pickChoice(c){
+ X.choice[GB.page]=c;X.path.push(c);
+ if(c.indexOf('沉默')>=0||c.indexOf('什么都不说')>=0){
+  /* 沉默:删掉一个字,掉到小听那边 */
+  var lines=gbPageLines(GB.page).join('').replace(/[，。、\s·]/g,'');
+  var ch=lines[Math.floor(lines.length/2)]||'字';
+  X.dropped.push(ch);sendX('choice',{c:c,drop:ch});
+  hint('你沉默。一个字从纸上掉下去了。');
+ }else{sendX('choice',{c:c});hint('你选了「'+c+'」。她缝进下一页。')}
+ gbRender();
+}
+function paper(on){
+ X.holdPaper=on;X.holdSince=on?Date.now():0;
+ sendX('paper',{on:on?1:0});
+ hint(on?'按住纸面。她缝得稳。按太久纸会皱。':'松手了。');
+ if(on)setTimeout(function(){if(X.holdPaper&&Date.now()-X.holdSince>3200){
+   X.wrinkle=true;sendX('wrinkle',{});hint('纸皱了。字变形了。');renderActs();
+   setTimeout(function(){X.wrinkle=false;renderActs()},4000)}},3300);
+}
+function doAct(a){
+ try{audioInit();needleSound()}catch(e){}
+ if(a==='look'){X.look=!X.look;sendX('look',{on:X.look?1:0});
+  hint(X.look?'回望。背面字翻过来了——她得停针。':'不看了。');
+  if(X.look&&GB.phase==='sew'&&!X.holdPaper){X.scatter=Date.now()+2600;
+   sendX('scatter',{});hint('回望太急,她的线散了。字散开。')}}
+ else if(a==='eyes'){X.eyes=!X.eyes;sendX('eyes',{on:X.eyes?1:0});
+  hint(X.eyes?'闭眼。听见针穿纸,还有她呼吸。':'睁眼。')}
+ else if(a==='wipe'){hint('在照片上拖,擦掉白斑。');
+  X.wiping=true;setTimeout(function(){X.wiping=false},6000)}
+ else if(a==='gap'){
+  choicesEl.className='on';choicesEl.innerHTML='';
+  ['快','慢','别'].forEach(function(c){var b=document.createElement('button');
+   b.textContent='缝「'+c+'」';b.onclick=function(){X.gap=c;X.gapBy='guest';
+    sendX('gap',{c:c});hint('你缝了「'+c+'」。她读到的句子变了。');gbRender()};
+   choicesEl.appendChild(b)});
+  hint('缺口缝哪个字,你说了算。'+(X.hostWord?'她想要「'+X.hostWord+'」。':''));
+ }
+ else if(a==='edit'){
+  var lines=gbPageLines(GB.page).join('').replace(/[，。、\s·]/g,'');
+  var from=lines[Math.floor(lines.length/3)]||'她';
+  var to=from==='她'?'我':'她';
+  X.edit={from:from,to:to};sendX('edit',{from:from,to:to});
+  hint('改了:「'+from+'」勒成「'+to+'」,渗血。她那边句意变了。');gbRender();
+ }
+ else if(a==='fake'){
+  var fakes=['别回头','点继续就安全了','她不在背面','这一页不用缝'];
+  var f=fakes[GB.page%fakes.length];sendX('fake',{text:f});
+  hint('假指引发过去了。印刷体,看她信不信。');
+ }
+ else if(a==='down'){X.needleDown=!X.needleDown;sendX('down',{on:X.needleDown?1:0});
+  hint(X.needleDown?'放下针。不缝了。她那边字暗下去。':'拿起针。继续缝。')}
+ renderActs();
+}
+/* 擦照片:小耳在画面拖动涂抹,白斑退散显隐藏字,进度同步小听见光 */
+var wipeDown=false;
+gbEl.addEventListener('pointerdown',function(e){
+ if(host()&&X.wiping)wipeDown=true});
+addEventListener('pointermove',function(e){
+ if(!wipeDown||!host())return;
+ X.wipe=Math.min(1,X.wipe+0.02);
+ if(X.wipe>0.25&&X.wipe<0.3)hint('擦出一个字:「别」。');
+ if(X.wipe>=1){hint('擦干净了。照片里多了一个人影。');X.wiping=false;
+  sendX('wipe',{v:1})}
+ else if(Math.random()<0.2)sendX('wipe',{v:X.wipe});
+ gbEl.style.setProperty('--wipe',X.wipe);
+});
+addEventListener('pointerup',function(){wipeDown=false});
+/* 假指引:小耳点它=信,不点=不信 */
+fakeEl.onclick=function(){X.believed=true;fakeEl.className='';
+ sendX('believe',{on:1});hint('你信了它。读本记一笔。')};
+setTimeout(function(){},0);
+/* 注入渲染:改字/缺口字/选择红字行落到正文 */
+var _r=gbRender;
+gbRender=function(){_r();renderActs();
+ /* 选择后果行:上一页选择以红字出现在本页,不汇合 */
+ if(GB.page>0&&X.choice[GB.page-1]){
+  var p=document.createElement('p');
+  p.innerHTML='<span class="gbCh lit edited">—你选了「'+X.choice[GB.page-1]+'」,所以走到这儿。</span>';
+  var box=$('gbText');if(box&&GB.phase!=='done')box.insertBefore(p,box.firstChild);
+ }
+ if(X.edit){document.querySelectorAll('#gbText .gbCh').forEach(function(s){
+   if(s.textContent===X.edit.from){s.textContent=X.edit.to;s.classList.add('edited','lit')}})}
+ if(X.gap){var box2=$('gbText');
+  if(box2&&host()){var gp=document.createElement('p');
+   gp.innerHTML='她缝进缺口的字:<span class="gbCh lit gapword">'+X.gap+'</span>';
+   box2.appendChild(gp)}}
+ if(GB.phase==='done'){
+  var box3=$('gbText');
+  if(box3)box3.innerHTML+='<div class="gbEnd"><div class="small">你们的路:'+
+   (X.path.join(' → ')||'沉默')+'<br>她改过的字、你信过的假话,都记下了。</div></div>';
+ }
+};
+/* 小耳翻页前必须已选择 */
+var _next=$('gbNext').onclick;
+$('gbNext').onclick=function(){
+ if(host()&&GB.phase==='read'&&!X.choice[GB.page]){
+  hint('先选一个。沉默也算选。');return}
+ _next&&_next.call(this);
+ if(GB.phase==='sew'){X.wipe=0;X.edit=null;X.gap='';renderActs()}
+};
+/* 收对方动作 */
+var _h=gbHandle;
+gbHandle=function(m){
+ if(m&&m.t==='gb_act'){
+  GB.peerAt=Date.now();
+  if(m.kind==='look'){X.look=!!m.on;hint(m.on?'她回望了。你的字翻过来,停针。':'她不看了。')}
+  else if(m.kind==='eyes'){hint(m.on?'她闭眼了。你可以走近一点。':'她睁眼了。')}
+  else if(m.kind==='paper'){hint(m.on?'她按住纸面。针稳了,缝吧。':'她松手了。针晃。');
+   if(window.gbScene)gbScene.steady=!!m.on}
+  else if(m.kind==='wrinkle'){X.wrinkle=true;hint('她按太用力,纸皱了。');
+   setTimeout(function(){X.wrinkle=false;renderActs()},4000)}
+  else if(m.kind==='scatter'){X.scatter=Date.now()+2600;hint('线散了。字散开,慢慢收。')}
+  else if(m.kind==='wipe'){hint(m.v>=1?'她擦干净了照片。背面透光。':'她在擦照片,背面一处处亮。')}
+  else if(m.kind==='choice'){X.choice[m.page]=m.c;X.path.push(m.c);
+   if(m.drop)X.dropped.push(m.drop);
+   hint('她选了「'+m.c+'」。'+(m.drop?'一个字掉下来了,捡它。':'缝进下一页。'))}
+  else if(m.kind==='gap'){X.gap=m.c;hint('她把「'+m.c+'」缝进缺口。你读到的变了。')}
+  else if(m.kind==='edit'){X.edit={from:m.from,to:m.to};
+   hint('她改了你的字:「'+m.from+'」变「'+m.to+'」,渗血。')}
+  else if(m.kind==='fake'){fakeEl.textContent=m.text;fakeEl.className='on';
+   hint('一条指引。印刷体。信,点它;不信,别点。');
+   setTimeout(function(){if(fakeEl.className==='on'){fakeEl.className='';
+     sendX('believe',{on:0});hint('你没信它。')}},9000)}
+  else if(m.kind==='believe'){hint(m.on?'她信了你的假指引。':'她没信。')}
+  else if(m.kind==='down'){hint(m.on?'她放下针了。字暗下去,等她。':'她拿起针了。')}
+  else if(m.kind==='pick'){hint('她捡起了掉下去的字。')}
+  gbRender();return;
+ }
+ if(m&&m.t==='gb_choice'){X.hostWord=m.c||''}
+ _h(m);
+};
+setInterval(function(){if(GB.active)renderActs()},4000);
+})();
+
 paintDrawer();
 })();
 </script>
