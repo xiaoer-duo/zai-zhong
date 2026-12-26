@@ -13541,7 +13541,7 @@ function mqStart(){
   if(MP.connected&&MP.mq&&Date.now()-MP.mq.lastSeen>15000)onDrop()},2000);
  setTimeout(function(){if(MP.on&&MP.mq&&!MP.mq.everOpen){
   status('中继没接上，换一条线再敲…');
-  if(MP.role==='host')createRoomPeer(MP.code,false);else joinRoomPeer(MP.code)}},12000);
+  if(MP.role==='host')createRoomPeer(MP.code,false);else joinRoomPeer(MP.code)}},8000);
 }
 function mqStop(){if(!MP.mq)return;var mq=MP.mq;MP.mq=null;
  clearInterval(mq.helloTimer);clearInterval(mq.dropTimer);clearInterval(mq.pingTimer);
@@ -13584,6 +13584,7 @@ function mqFeed(sk,data){
 function mqHandle(sk,type,body){
  if(type===2){ /* CONNACK */
   if(body.length>=2&&body[1]===0){sk.ready=true;sk.tries=0;mqPaintOpen();
+   if((sk.pid&255)===0)sk.pid++;
    var sub=mqCat([new Uint8Array([0,sk.pid++&255]),mqEncStr(mqTopic()),new Uint8Array([1])]);
    try{sk.ws.send(mqPkt(0x82,sub))}catch(e){}
    if(!MP.connected)send({t:'__hello',role:MP.role});
@@ -13592,7 +13593,7 @@ function mqHandle(sk,type,body){
   }return}
  if(type===3){ /* PUBLISH */
   var tl=(body[0]<<8)|body[1];var off=2+tl;
-  if(body._qos>0)off+=2;
+  if(body._qos>0){try{sk.ws.send(mqPkt(0x40,body.slice(off,off+2)))}catch(e){}off+=2}
   var payload=new TextDecoder().decode(body.slice(off));
   var wrap;try{wrap=JSON.parse(payload)}catch(e){return}
   mqReceive(wrap);
@@ -13603,7 +13604,8 @@ function mqPublish(m){
  var wrap=JSON.stringify({from:MP.mq.id,seq:++MP.mq.seq,m:m});
  var body=mqCat([mqEncStr(mqTopic()),new Uint8Array([0,0]),mqBytes(wrap)]);
  MP.mq.socks.forEach(function(sk){
-  if(sk&&sk.ready){body[body.length-mqBytes(wrap).length-1]=sk.pid&255;sk.pid++;
+  if(sk&&sk.ready){if((sk.pid&255)===0)sk.pid++;
+   body[body.length-mqBytes(wrap).length-1]=sk.pid&255;sk.pid++;
    try{sk.ws.send(mqPkt(0x32,body))}catch(e){}}});
 }
 function mqReceive(wrap){
@@ -13632,7 +13634,7 @@ function onRelayConnected(){
 function createRoom(code,reuse){
  setRole('host',code);showRoom();status('正在开房…');mqStart();
 }
-function joinRoomPeer(code){
+function joinRoom(code){
  var prev=stored();
  var rejoin=!!(prev&&prev.code===code&&((prev.pos||0)>0||(prev.act||0)>0));
  setRole('guest',code);MP.dialTries=0;showRoom();
@@ -13656,7 +13658,7 @@ function createRoomPeer(code,reuse){
    else createRoom(genCode(),false);
   }else status('连接出了点问题：'+(err&&err.type||'未知')+'。再试一次。')});
 }
-function joinRoom(code){
+function joinRoomPeer(code){
  var prev=stored();
  var rejoin=!!(prev&&prev.code===code&&((prev.pos||0)>0||(prev.act||0)>0));
  setRole('guest',code);MP.dialTries=0;showRoom();
@@ -13670,7 +13672,7 @@ function joinRoom(code){
  MP.peer.on('disconnected',function(){try{MP.peer.reconnect()}catch(e){}});
  MP.peer.on('error',function(err){
   if(err&&err.type==='peer-unavailable'){
-   if((MP.dialTries||0)<6){status('正在敲门…');
+   if((MP.dialTries||0)<24){status('正在敲门…');
     clearTimeout(MP.retryTimer);
     MP.retryTimer=setTimeout(function(){dial()},2500)}
    else status('没敲开。房间码对不对？小耳开房了吗？')}
@@ -13683,7 +13685,7 @@ function dial(){if(!MP.peer||MP.connected)return;
  setupConn(conn);
  clearTimeout(MP.dialTimer);
  MP.dialTimer=setTimeout(function(){if(!MP.connected&&MP.role==='guest'){
-  if(MP.dialTries<6){status('正在敲门…');dial()}
+  if(MP.dialTries<24){status('正在敲门…');dial()}
   else status('还没敲开。确认小耳那边开着房，房间码没输错。')}},9000)}
 function setupConn(conn){
  if(MP.conn&&MP.conn.open&&MP.conn!==conn){try{conn.close()}catch(e){}return}
