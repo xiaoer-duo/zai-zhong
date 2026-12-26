@@ -12125,15 +12125,6 @@ html.mode-mobile #textWrap.settled .ch.gone{opacity:.28!important}
   letter-spacing:.04em;color:#33302a;border-bottom:1px solid rgba(90,74,52,.4)}
 .sheet label.deceit-setting small{display:block;font-size:11px;letter-spacing:.1em;
   color:#8a7a5c;margin-top:2px}
-/* 封面假今日众声:印刷体小字,真今日众声手写保留在上 */
-#xCover .deceit-fake-daily{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif!important;
-  font-size:13.5px!important;letter-spacing:.05em!important;
-  color:rgba(233,233,228,.6)!important;text-shadow:0 1px 8px rgba(0,0,0,.9)!important;
-  max-width:min(88vw,36em);line-height:1.8;text-align:center}
-#xCover .deceit-fake-daily:hover{color:rgba(255,255,255,.92)!important}
-#bookSheet .deceit-daily-note{margin-top:10px;
-  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
-  font-size:13.5px;letter-spacing:.06em;color:#7e1f1a;line-height:1.9}
 /* 终局假门:红线太直太齐,牵向画上去的门;真门那边没有红线 */
 #finalScene .deceit-fake-door{position:absolute;left:4.5%;top:22%;z-index:3;
   width:64px;height:37vh;padding:14px 4px;cursor:pointer;
@@ -12179,12 +12170,11 @@ html.mode-mobile #guideHint{animation:none}
 'use strict';
 /* ================= 欺骗层 =================
    假继续 / 假安全提示 / 假回望 / 假答案 / 假存档 / 假设置 /
-   假红线 / 假今日众声。破绽:印刷体、无呼吸微光、不抖。
+   假红线。破绽:印刷体、无呼吸微光、不抖。
    真指引手写会抖;偶尔真指引也装得工整。信错记进读本。 */
 var DKEY='zai-deceit-v1';
 function freshD(){return{seen:{},believed:{},resisted:{},log:[],
-  fakeDeathOff:false,pendingFakeSave:null,
-  fakeDailyDate:'',fakeDailyAnsweredDate:''}}
+  fakeDeathOff:false,pendingFakeSave:null}}
 var D=freshD();
 try{var _draw=localStorage.getItem(DKEY);
   if(_draw)D=Object.assign(freshD(),JSON.parse(_draw))}catch(e){}
@@ -12194,7 +12184,7 @@ function ensureD(){if(typeof S!=='undefined'&&S&&S.deceit!==D)S.deceit=D}
 ensureD();
 var LABELS={fakeNext:'假继续',fakeEyes:'假安全提示',fakeLook:'假回望',
   fakeAnswer:'假答案',fakeSave:'假存档',fakeSetting:'假设置',
-  fakeDoor:'假红线',fakeDaily:'假今日众声',truePrint:'装得工整的真指引'};
+  fakeDoor:'假红线',truePrint:'装得工整的真指引'};
 var DETAILS={
   fakeNext:'两个“继续”里，印得太齐的那个把你带回去了。',
   fakeEyes:'它说闭眼就安全。闭眼的时候，它走近了。',
@@ -12203,7 +12193,6 @@ var DETAILS={
   fakeSave:'照片背面写着“已存档”。其实没有。',
   fakeSetting:'“关掉死亡”装作关了。它还在，只是装作关了。',
   fakeDoor:'红线牵你去的那扇门，是画上去的。真门那边没有红线。',
-  fakeDaily:'封面那句和游戏里对不上。你答了封面那句。',
   truePrint:'真指引也会装得工整。这一回，它没骗你。'};
 function record(kind,wasBelieved){
   var bag=wasBelieved?D.believed:D.resisted;
@@ -12634,8 +12623,8 @@ function decorateSettings(){
   if(wipe&&!wipe.dataset.deceitBound){
     wipe.dataset.deceitBound='1';
     wipe.addEventListener('click',function(){
-      D=freshD();armed=null;askDeceit=null;pendingFakeDaily=null;
-      saveD();paintFakeDaily();
+      D=freshD();armed=null;askDeceit=null;
+      saveD();
     });
   }
 }
@@ -12644,7 +12633,7 @@ var _bookEntries=bookEntries;
 bookEntries=function(){
   var out=_bookEntries.apply(this,arguments);
   if(D.log.length){
-    var lines=D.log.map(function(e){
+    var lines=D.log.filter(function(e){return LABELS[e.kind]}).map(function(e){
       var head=(e.believed?'你信了它':'你没信它')+
         (e.count>1?'（'+e.count+'次）':'')+'。';
       var detail=e.believed?DETAILS[e.kind]:
@@ -12657,98 +12646,6 @@ bookEntries=function(){
   }
   return out;
 };
-/* ---------- 假今日众声:封面那句和游戏里对不上 ---------- */
-var pendingFakeDaily=null,showFakeDailyNote=false;
-var FAKE_DAILY=['你今天，数过门了吗？','关系一栏，你填好了吗？',
-  '你回头的时候，看见谁了？','你闭眼的时候，听见谁了？',
-  '照片背面，你存档了吗？','红线那头，你去过了吗？',
-  '你名字，他们念对了吗？','你今天，信了哪一句？'];
-function todayStr(){
-  var d=new Date();
-  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+
-    String(d.getDate()).padStart(2,'0');
-}
-function dayOfYear(){
-  var d=new Date();
-  return Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);
-}
-var fakeDailyBtn=document.createElement('button');
-fakeDailyBtn.className='deceit-fake-daily';
-fakeDailyBtn.hidden=true;
-(function(){
-  var cover=$('xCover');
-  if(cover)cover.appendChild(fakeDailyBtn);
-})();
-fakeDailyBtn.onclick=function(){
-  pendingFakeDaily={date:todayStr(),q:fakeDailyBtn.dataset.q||''};
-  try{audioInit()}catch(e){}
-  openBook(false);
-  setTimeout(function(){
-    var sec=document.querySelector('#bookSheet .xDailySec');
-    if(sec)sec.scrollIntoView({behavior:'smooth',block:'center'});
-  },350);
-};
-function paintFakeDaily(){
-  fakeDailyBtn.hidden=true;
-  if(fakeDailyBtn.parentNode)fakeDailyBtn.remove();
-  return;
-  var cover=$('xCover');
-  if(!cover||!cover.contains(fakeDailyBtn)){
-    if(cover)cover.appendChild(fakeDailyBtn);else return;
-  }
-  if($('cover').hidden){fakeDailyBtn.hidden=true;return}
-  var realBtn=null;
-  cover.querySelectorAll('button').forEach(function(b){
-    if(b!==fakeDailyBtn&&!realBtn)realBtn=b;
-  });
-  var realText=realBtn?realBtn.textContent:'';
-  var answered=realText.indexOf('答过了')>=0;
-  var show=!answered&&D.fakeDailyAnsweredDate!==todayStr()&&
-    (dayOfYear()%2===0||(S.opens||0)>=2);
-  fakeDailyBtn.hidden=!show;
-  if(!show)return;
-  var q=FAKE_DAILY[dayOfYear()%FAKE_DAILY.length];
-  if(realText.indexOf(q)>=0)
-    q=FAKE_DAILY[(dayOfYear()+1)%FAKE_DAILY.length];
-  fakeDailyBtn.dataset.q=q;
-  fakeDailyBtn.textContent='今日众声（更正）：「'+q+'」';
-  fakeDailyBtn.setAttribute('aria-label','今日众声更正（印刷体）：'+q);
-}
-var _openBook=openBook;
-openBook=function(isEnd){
-  var r=_openBook.apply(this,arguments);
-  try{decorateBook()}catch(e){}
-  return r;
-};
-function decorateBook(){
-  var sec=document.querySelector('#bookSheet .xDailySec');
-  if(sec&&showFakeDailyNote&&!sec.querySelector('.deceit-daily-note')){
-    var note=document.createElement('div');
-    note.className='deceit-daily-note';
-    note.textContent='封面那句，不是它问的。你信了它。'+
-      '众声齐声念：「'+wrongNameD()+'。」';
-    sec.appendChild(note);
-  }
-  if(!pendingFakeDaily)return;
-  var send=$('xDailySend'),sil=$('xDailySilence'),inp=$('xDailyInput');
-  if(send&&!send.dataset.deceitBound){
-    send.dataset.deceitBound='1';
-    send.addEventListener('click',function(){
-      if(!pendingFakeDaily||!inp||!inp.value.trim())return;
-      believed('fakeDaily');
-      D.fakeDailyAnsweredDate=todayStr();saveD();
-      pendingFakeDaily=null;showFakeDailyNote=true;
-      setTimeout(function(){decorateBook();toastPrint('封面那句，不是它问的。')},250);
-    },true);
-  }
-  if(sil&&!sil.dataset.deceitBound){
-    sil.dataset.deceitBound='1';
-    sil.addEventListener('click',function(){
-      if(!pendingFakeDaily)return;
-      resisted('fakeDaily');pendingFakeDaily=null;
-    },true);
-  }
-}
 /* ---------- 假红线:牵向画上去的门 ---------- */
 var fakeDoorBtn=null;
 var _openFinal=openFinal;
@@ -12805,14 +12702,9 @@ if(window.__horrorDie){
     return r;
   };
 }
-/* ---------- 巡检:指引不被自动流冲走,封面假众声,读本关闭 ---------- */
+/* ---------- 巡检:指引不被自动流冲走 ---------- */
 setInterval(function(){
   ensureD();
-  paintFakeDaily();
-  if(pendingFakeDaily&&$('bookSheet').hidden){
-    resisted('fakeDaily');pendingFakeDaily=null;
-  }
-  if(showFakeDailyNote&&$('bookSheet').hidden)showFakeDailyNote=false;
   if(askDeceit&&$('ask').hidden)askDeceit=null;
   if($('game').hidden||!$('cover').hidden)return;
   if(armed||fakeNextEl||truePrintKey)clearTimeout(autoTimer);
@@ -12824,13 +12716,11 @@ setInterval(function(){
   eyesTick();
   checkTriggers();
 },300);
-paintFakeDaily();
 setTimeout(checkTriggers,800);
 /* 测试钩子:不出现在界面上 */
 window.__deceitDebug={
   state:function(){return{deceit:D,armed:armed,
-    fakeNext:!!fakeNextEl,truePrint:!!truePrintKey,
-    fakeDailyVisible:!fakeDailyBtn.hidden}},
+    fakeNext:!!fakeNextEl,truePrint:!!truePrintKey}},
   trigger:function(kind){
     if(kind==='fakeNext')spawnFakeNext('fakeNext:debug');
     else if(kind==='fakeEyes'||kind==='fakeLook')
@@ -12841,7 +12731,7 @@ window.__deceitDebug={
     }
     return kind;
   },
-  reset:function(){D=freshD();saveD();paintFakeDaily();return true}
+  reset:function(){D=freshD();saveD();return true}
 };
 })();
 </script>
