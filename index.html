@@ -7079,26 +7079,51 @@ function bowlSound(pan){
    音量克制:峰值远低于众声与音乐,只贴在地面上,不抢人声。 */
 function footstepSound(pan,ground,weight,echoed){
   if(!AC||!S.settings.sound)return;
-  var w=weight==null?1:weight;
-  var g=ground||'stone';
-  if(g==='wood'){            /* 走廊木地板:空心敲击 + 木头闷响,偶尔吱呀 */
-    sfxNoise('bandpass',330+Math.random()*70,5,.17,.042*w,pan,215);
-    blip(112+Math.random()*14,pan,.15,.030*w,'sine');
-    sfxNoise('lowpass',300,.7,.12,.030*w,pan);
-    if(Math.random()<.16)
-      sfxNoise('bandpass',760+Math.random()*260,7,.22,.007*w,pan,520);
-  }else if(g==='plaza'){     /* 广场:石面落脚 + 空旷回声,回声往对侧散 */
-    sfxNoise('lowpass',330,.7,.15,.052*w,pan);
-    sfxNoise('bandpass',1050+Math.random()*350,1,.08,.020*w,pan);
-    blip(70,pan,.16,.026*w,'sine');
-    if(!echoed){
-      setTimeout(function(){footstepSound(-pan*.7,'plaza',w*.34,true)},175);
-      setTimeout(function(){footstepSound(pan*.4,'plaza',w*.15,true)},355);
-    }
-  }else{                     /* 胡同石板:鞋底碾过石面,带一点砂 */
-    sfxNoise('lowpass',260,.7,.15,.058*w,pan);
-    sfxNoise('bandpass',1250+Math.random()*500,.9,.09,.026*w,pan,760);
-    blip(66,pan,.13,.028*w,'sine');
+  var w=weight==null?1:weight,g=ground||'stone',t=AC.currentTime;
+  /* 真脚步:脚跟落下(低频闷响)+鞋底碾过(宽频摩擦)+地面共鸣。
+     峰值约 -14dBFS 量级,戴耳机清楚听见,不埋在音乐/众声底下。 */
+  function layer(type,freq,q,dur,gain,delay,sweep){
+    var src=noiseSrc(),f=AC.createBiquadFilter();f.type=type;
+    f.frequency.setValueAtTime(freq,t+(delay||0));
+    if(sweep)f.frequency.exponentialRampToValueAtTime(sweep,t+(delay||0)+dur);
+    f.Q.value=q;
+    var gn=AC.createGain(),pn=AC.createStereoPanner?AC.createStereoPanner():null;
+    gn.gain.setValueAtTime(0,t+(delay||0));
+    gn.gain.linearRampToValueAtTime(gain*w*.72,t+(delay||0)+.008);
+    gn.gain.exponentialRampToValueAtTime(.0001,t+(delay||0)+dur);
+    src.connect(f);f.connect(gn);
+    if(pn){pn.pan.value=pan||0;gn.connect(pn);pn.connect(buses.sfx)}else gn.connect(buses.sfx);
+    src.start(t+(delay||0));src.stop(t+(delay||0)+dur+.05);
+  }
+  function thump(freq,gain,dur,delay){
+    var o=AC.createOscillator(),gn=AC.createGain(),
+        pn=AC.createStereoPanner?AC.createStereoPanner():null;
+    o.type='sine';o.frequency.setValueAtTime(freq,t+(delay||0));
+    o.frequency.exponentialRampToValueAtTime(freq*.55,t+(delay||0)+dur);
+    gn.gain.setValueAtTime(0,t+(delay||0));
+    gn.gain.linearRampToValueAtTime(gain*w*.72,t+(delay||0)+.01);
+    gn.gain.exponentialRampToValueAtTime(.0001,t+(delay||0)+dur);
+    o.connect(gn);
+    if(pn){pn.pan.value=pan||0;gn.connect(pn);pn.connect(buses.sfx)}else gn.connect(buses.sfx);
+    o.start(t+(delay||0));o.stop(t+(delay||0)+dur+.05);
+  }
+  if(g==='wood'){            /* 走廊木地板:空心板共鸣+鞋跟敲击+偶尔吱呀 */
+    thump(118+Math.random()*16,.30,.22,0);
+    layer('bandpass',420+Math.random()*90,2.2,.16,.30,0,240);
+    layer('highpass',1800,.7,.05,.10,.012);
+    layer('bandpass',860+Math.random()*300,6,.20,.05,.03,520);
+    if(Math.random()<.22)layer('bandpass',1150+Math.random()*350,9,.26,.045,.05,760);
+  }else if(g==='plaza'){     /* 广场石面:硬落脚+空旷双回声往对侧散 */
+    thump(82,.34,.20,0);
+    layer('lowpass',520,.8,.14,.34,0,300);
+    layer('bandpass',1500+Math.random()*500,1.1,.07,.16,.01);
+    if(!echoed){setTimeout(function(){footstepSound(-pan*.7,'plaza',w*.38,true)},185);
+      setTimeout(function(){footstepSound(pan*.4,'plaza',w*.18,true)},375)}
+  }else{                     /* 胡同石板:鞋底碾砂,先跟后掌 */
+    thump(74,.36,.18,0);
+    layer('lowpass',420,.8,.16,.36,0,240);
+    layer('bandpass',1900+Math.random()*700,.9,.10,.18,.015,900);
+    layer('highpass',3200,.7,.06,.07,.05);
   }
 }
 function groundForNode(n){
@@ -14128,6 +14153,495 @@ function handle(m){
     needleSound()}catch(e){}
    log(MP.other+'缝回了一个字：「'+m.ch+'」。句意变了。')}}
 }
+
+/* ================= 联机重做:同一幕,同一具身体 =================
+   删抽屉菜单。小听全屏照片背面,逐页缝;小耳继续需她缝完本页。
+   每幕一个双人机关,谁挂机谁卡住;做错真出事;沉默也是操作。 */
+var ST={sewPos:-1,sewProg:0,taskAct:-1,done:{},open:false,wall:.45,look:0,hiding:false,
+ steps:0,expect:'host',third:0,breathMine:false,breathTheirs:false,
+ knocks:0,replies:0,wallTimer:0,doorProg:0,doorMine:false,doorTheirs:false,
+ rel:{},relMine:false,relTheirs:false,voiceStage:0,finalStage:0,
+ codeStep:0,codeTurn:'host',codeDown:0,rescueTimer:0};
+window.__mpStage=ST;
+var XT_ACT=[[0,7],[7,14],[14,21],[21,28],[28,35],[35,41],[41,46]];
+var TASK_HINT=['她手里有几个字。这一句缺哪个,她缝哪个。',
+ '墙在她手里。你回望,她得躲。','同一张表,两个人同时写。',
+ '牵手走。一人一步,别抢。第三个人来时,一起停。',
+ '你敲墙。她回不回,是她的事。','问题先过她的手,再到你耳朵里。',
+ '你看见门,推不开。她看不见门,摸得到门把。'];
+function mpLogBook(t){try{if(!S.mpLog)S.mpLog=[];S.mpLog.push(t);save()}catch(e){}log(t)}
+var stageCss=document.createElement('style');stageCss.textContent=[
+'#mpDrawer,#mpFab,#mpBack,#mpBackRow{display:none!important}',
+'#mpStage{position:fixed;inset:0;z-index:78;display:none;color:#e9eef7;font-family:var(--hand);',
+' background:radial-gradient(90% 75% at 50% 38%,rgba(16,38,92,.88),rgba(3,6,18,.96));overflow:hidden}',
+'#mpStage.on{display:block}',
+'#mpStage .bg{position:absolute;inset:-3%;background-size:cover;background-position:center 38%;',
+' opacity:.5;filter:saturate(.85) brightness(.72) contrast(1.08)}',
+'#mpStage:after{content:"";position:absolute;inset:0;pointer-events:none;',
+' background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(0,0,0,.13) 3px 4px),',
+' radial-gradient(85% 70% at 50% 45%,transparent 40%,rgba(2,4,12,.72))}',
+'#mpStage .in{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;',
+' padding:calc(18px + env(safe-area-inset-top,0px)) 5vw calc(16px + var(--bottom-pad,0px))}',
+'#mpStage .rev{transform:scaleX(-1);text-align:center;font-size:clamp(17px,4.4vw,24px);',
+' letter-spacing:.14em;color:rgba(196,218,248,.62);filter:blur(1.1px);min-height:1.8em}',
+'#mpStage .para{flex:1 1 auto;overflow-y:auto;max-width:34em;margin:8px auto;width:100%;',
+' font-family:var(--serif,serif);font-size:clamp(15.5px,4.2vw,18.5px);line-height:2.05;',
+' color:rgba(233,238,247,.94);text-shadow:0 1px 12px rgba(0,0,0,.9);padding:4px 2px}',
+'#mpStage .para p{margin:0 0 1em;text-indent:2em}',
+'#mpStage .task{max-width:34em;margin:6px auto;width:100%;text-align:center}',
+'#mpStage .hint{font-size:18px;letter-spacing:.18em;color:#f0d9a8;text-shadow:0 1px 12px #000}',
+'#mpStage .stitch{max-width:34em;margin:10px auto 2px;width:100%;touch-action:none;cursor:pointer}',
+'#mpStage .track{height:26px;position:relative;border-top:2px dashed rgba(233,238,247,.35)}',
+'#mpStage .fill{position:absolute;left:0;top:-2px;height:3px;background:#c22a1e;width:0;',
+' box-shadow:0 0 10px rgba(194,42,30,.8)}',
+'#mpStage .needle{position:absolute;top:-11px;left:0;font-size:20px;color:#f0d9a8;transform:rotate(24deg)}',
+'#mpStage .sewlab{text-align:center;font-size:16px;letter-spacing:.24em;opacity:.9}',
+'.stBtn{font-family:var(--hand);font-size:21px;letter-spacing:.2em;color:#e9eef7;background:none;',
+' border:0;cursor:pointer;padding:12px 16px;position:relative;touch-action:none;user-select:none}',
+'.stBtn:after{content:"";position:absolute;left:12%;right:8%;bottom:5px;height:3px;',
+' background:rgba(194,42,30,.9);border-radius:3px;transform:rotate(-.8deg)}',
+'.stBtn:active{color:#fff3d6}.stChar{font-size:44px;padding:10px 18px}',
+'.stChar.sel{color:#fff3d6;text-shadow:0 0 18px rgba(194,42,30,.95)}',
+'.stGap{display:inline-block;min-width:1.2em;border-bottom:3px dashed #c22a1e;color:#f0d9a8}',
+'.stWall{height:120px;margin:10px auto;max-width:520px;touch-action:none;cursor:ew-resize;',
+' background:linear-gradient(90deg,rgba(30,48,96,.2),rgba(120,90,70,.55));position:relative;overflow:hidden}',
+'.stWall i{position:absolute;top:0;bottom:0;right:0;background:repeating-linear-gradient(0deg,#4a3a30 0 22px,#33261e 22px 25px),',
+' repeating-linear-gradient(90deg,transparent 0 64px,rgba(0,0,0,.5) 64px 67px);background-color:#423228}',
+'.stIn{font-family:var(--hand);font-size:20px;color:#f0d9a8;background:rgba(4,8,20,.45);',
+' border:0;border-bottom:2px solid rgba(233,238,247,.4);padding:8px;width:8em;text-align:center;outline:none}',
+'.stIn.blot{background:radial-gradient(circle,#0a0a12 55%,transparent 72%);color:transparent}',
+'#mpThread{position:fixed;left:10px;top:16vh;bottom:16vh;width:26px;z-index:77;display:none;cursor:pointer}',
+'#mpThread.on{display:block}',
+'#mpThread i{display:block;width:3px;height:100%;margin:0 auto;border-radius:3px;',
+' background:repeating-linear-gradient(180deg,#c22a1e 0 12px,rgba(194,42,30,.25) 12px 20px)}',
+'#mpThread span{position:absolute;left:16px;top:42%;writing-mode:vertical-rl;font-family:var(--hand);',
+' font-size:15px;letter-spacing:.3em;color:rgba(240,217,168,.92);text-shadow:0 1px 10px #000;white-space:nowrap}',
+'#mpTask{position:fixed;inset:0;z-index:79;display:none;place-items:center;padding:6vh 5vw;',
+' background:radial-gradient(85% 72% at 50% 45%,rgba(10,8,14,.62),rgba(3,3,6,.9));color:var(--ink);font-family:var(--hand)}',
+'#mpTask.on{display:grid}#mpTask .card{max-width:min(560px,94vw);text-align:center}',
+'#mpTask .hint{font-size:20px;letter-spacing:.16em;color:#f0d9a8;line-height:1.9}',
+'body.mp-swap #mpStage{background:radial-gradient(90% 75% at 50% 38%,rgba(92,58,30,.9),rgba(18,8,3,.96))}',
+'body.mp-swap #scene,body.mp-swap #bg{filter:hue-rotate(38deg) saturate(.8) brightness(.9)}'
+].join('\n');document.head.appendChild(stageCss);
+var stage=document.createElement('section');stage.id='mpStage';stage.setAttribute('aria-label','照片背面');
+stage.innerHTML='<div class="bg"></div><div class="in"><div class="rev" id="stRev"></div>'+
+ '<div class="para" id="stPara"></div><div class="task" id="stTask"></div>'+
+ '<div class="stitch" id="stStitch"><div class="track"><div class="fill" id="stFill"></div>'+
+ '<div class="needle" id="stNeedle">╱</div></div><div class="sewlab" id="stSewLab"></div></div></div>';
+document.body.appendChild(stage);
+var thread=document.createElement('div');thread.id='mpThread';
+thread.innerHTML='<i></i><span id="stThreadLab">红线那头</span>';document.body.appendChild(thread);
+var taskEl=document.createElement('section');taskEl.id='mpTask';
+taskEl.innerHTML='<div class="card" id="stCard"></div>';document.body.appendChild(taskEl);
+function esc(s){return String(s).replace(/</g,'&lt;')}
+function actNow(){return currentNode?currentNode.c:0}
+function stageOn(){return MP.on&&MP.role==='guest'&&MP.started}
+function paintStage(){
+ stage.classList.toggle('on',stageOn());
+ thread.classList.toggle('on',MP.on&&MP.role==='host'&&MP.started);
+ if(!stageOn())return;
+ var act=actNow(),k=ACT_ART[String(act)]||'m02';
+ if(mpImg(k))stage.querySelector('.bg').style.backgroundImage='url('+mpImg(k)+')';
+ var txt='';try{txt=(ACTS[act]||[]).slice(currentNode.from,currentNode.to+1).join(' ')}catch(e){}
+ $('stRev').textContent=txt.slice(0,42);
+ var r=XT_ACT[Math.max(0,Math.min(6,act))],box=$('stPara');
+ if(box.dataset.act!=String(act)){box.dataset.act=String(act);box.innerHTML='';
+  for(var i=r[0];i<r[1]&&i<XT_PARAS.length;i++){var p=document.createElement('p');
+   p.textContent=XT_PARAS[i];box.appendChild(p)}box.scrollTop=0}
+ paintSew();paintTaskArea();
+}
+function paintSew(){
+ var lab=$('stSewLab');if(!lab)return;
+ var done=ST.sewPos>=S.pos;
+ lab.textContent=!ST.done[actNow()]?'这一幕的机关还没过,针落不下去':
+  done?'这一页缝完了。她能翻页了':'拖着针,把这一页缝完——她在等';
+ $('stFill').style.width=(done?100:ST.sewProg*100)+'%';
+ $('stNeedle').style.left='calc('+(done?100:ST.sewProg*100)+'% - 8px)';
+ var tl=$('stThreadLab');if(tl)tl.textContent=done?'她缝完了':'等她缝完这一页';
+}
+(function(){var drag=false;
+ function move(e){if(!drag||!stageOn()||!ST.done[actNow()]||ST.sewPos>=S.pos)return;
+  var r=$('stStitch').getBoundingClientRect();
+  var x=(e.touches?e.touches[0].clientX:e.clientX);
+  ST.sewProg=Math.max(ST.sewProg,Math.min(1,(x-r.left)/r.width));
+  try{needleSound()}catch(err){}
+  if(ST.sewProg>=.97){ST.sewProg=1;ST.sewPos=S.pos;
+   send({t:'st_sew',pos:S.pos});mpLogBook('小听缝完了这一页。')}
+  paintSew()}
+ $('stStitch').addEventListener('pointerdown',function(e){drag=true;try{audioInit()}catch(err){}move(e)});
+ window.addEventListener('pointermove',move);
+ window.addEventListener('pointerup',function(){drag=false});
+})();
+thread.onclick=function(){if(!ST.done[actNow()])openTask(actNow())};
+function openTask(act){
+ ST.taskAct=act;ST.open=true;
+ if(MP.role==='guest'){paintTaskArea();return}
+ taskEl.classList.add('on');paintHostTask();
+}
+function closeTask(){ST.open=false;taskEl.classList.remove('on');paintStage()}
+function taskDone(act,note){
+ if(ST.done[act])return;ST.done[act]=1;
+ send({t:'st_done',act:act});mpLogBook(note||('第'+(act+1)+'幕的机关,两个人一起过了。'));
+ try{ghost('这一幕,过去了。','',28,38)}catch(e){}
+ setTimeout(closeTask,900);paintStage();
+}
+/* ---- 小听侧任务区 ---- */
+function paintTaskArea(){
+ var box=$('stTask');if(!box||!stageOn())return;
+ var act=actNow();
+ if(ST.done[act]){box.innerHTML='<div class="hint">'+esc(TASK_HINT[act]||'')+'</div>';return}
+ if(box.dataset.act==String(act)&&box.dataset.built)return;
+ box.dataset.act=String(act);box.dataset.built='1';box.innerHTML='';
+ var hint=document.createElement('div');hint.className='hint';
+ hint.textContent=TASK_HINT[act]||'';box.appendChild(hint);
+ var area=document.createElement('div');area.id='stArea';box.appendChild(area);
+ buildGuestTask(act,area);
+}
+function btn(label,fn,cls){var b=document.createElement('button');
+ b.className='stBtn '+(cls||'');b.textContent=label;b.onclick=fn;return b}
+function buildGuestTask(act,area){
+ if(act===0){ /* 拖字缝缺口 */
+  var sel='';
+  area.innerHTML='<div style="font-size:22px;line-height:2">她回头催我走<span class="stGap" id="stGap">＿</span>些。</div>';
+  ['快','慢','别'].forEach(function(ch){
+   area.appendChild(btn(ch,function(){sel=ch;
+    area.querySelectorAll('.stChar').forEach(function(x){x.classList.toggle('sel',x.textContent===ch)});
+    $('stGap').textContent=ch;send({t:'st_char',ch:ch});
+    mpLogBook('小听把「'+ch+'」缝进了那一句。');
+    setTimeout(function(){taskDone(0,'那一句,成了她缝的样子。')},700)},'stChar'))});
+ }else if(act===1){ /* 拖墙 + 躲回望 */
+  var wall=document.createElement('div');wall.className='stWall';
+  wall.innerHTML='<i id="stWallI"></i>';area.appendChild(wall);
+  var lab=document.createElement('div');lab.className='hint';
+  lab.textContent='拖墙。拖近,她的字就被挤;拖远,天就回来一点。';area.appendChild(lab);
+  var hide=btn('按住,躲进影子里',function(){});area.appendChild(hide);
+  function paintW(){$('stWallI').style.width=(18+ST.wall*62)+'%'}
+  paintW();
+  var drag=false;
+  wall.addEventListener('pointerdown',function(e){drag=true;mv(e)});
+  window.addEventListener('pointermove',mv);
+  window.addEventListener('pointerup',function(){drag=false});
+  function mv(e){if(!drag)return;var r=wall.getBoundingClientRect();
+   ST.wall=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));paintW();
+   send({t:'st_wall',v:ST.wall})}
+  hide.addEventListener('pointerdown',function(){ST.hiding=true;
+   send({t:'st_hide',on:1});lab.textContent='躲好了。别出声。'});
+  ['pointerup','pointerleave'].forEach(function(ev){
+   hide.addEventListener(ev,function(){ST.hiding=false;send({t:'st_hide',on:0})})});
+ }else if(act===2){buildRel(area)}
+ else if(act===3){ /* 交替牵手 */
+  var lab2=document.createElement('div');lab2.className='hint';lab2.id='stStepLab';
+  lab2.textContent='等她先迈左脚。';area.appendChild(lab2);
+  area.appendChild(btn('迈右脚',function(){stepTap('guest')}));
+  var br=btn('按住屏息',function(){});area.appendChild(br);
+  br.addEventListener('pointerdown',function(){ST.breathMine=true;send({t:'st_breath',on:1})});
+  br.addEventListener('pointerup',function(){ST.breathMine=false;send({t:'st_breath',on:0})});
+ }else if(act===4){ /* 墙后回不回 */
+  var lab3=document.createElement('div');lab3.className='hint';lab3.id='stKnockLab';
+  lab3.textContent='她还没敲。';area.appendChild(lab3);
+  area.appendChild(btn('敲回去',function(){ST.replies++;
+   try{knockSound(.3,.5,false)}catch(e){}
+   send({t:'st_reply',n:ST.replies});
+   lab3.textContent='回了 '+ST.replies+' 下。再回,或者就这样。';
+   clearTimeout(ST.wallTimer);
+   ST.wallTimer=setTimeout(function(){
+    taskDone(4,ST.replies===ST.knocks?'墙后回了同样的下数。墙退了一点。':
+     '墙后回的下数,不对。墙只退了一半。')},2600)}));
+  area.appendChild(btn('不回',function(){
+   send({t:'st_reply',n:0,silent:1});
+   taskDone(4,'墙后没有回声。她等了很久。')}));
+ }else if(act===5){ /* 众声先过她的手 */
+  var q=document.createElement('div');q.className='hint';
+  q.textContent='众声要问她:「你为什么一直不说话?」先过你的手。';area.appendChild(q);
+  [['放行','你为什么一直不说话?'],['改一个字','你为什么一直没说话?'],
+   ['扣下不发',''],['加一句假的','你为什么一直不说话?她早就走了。']]
+  .forEach(function(o){area.appendChild(btn(o[0],function(){
+    send({t:'st_voice',text:o[1],how:o[0]});
+    mpLogBook('众声那句,小听选择了'+o[0]+'。');
+    q.textContent='递过去了。等她答。'}))});
+ }else if(act===6){buildDoorGuest(area)}
+}
+function buildRel(area){
+ var cells=['姓名','关系','备注'];
+ cells.forEach(function(name,i){
+  var row=document.createElement('div');
+  row.innerHTML='<span style="letter-spacing:.3em">'+name+' </span>';
+  var inp=document.createElement('input');inp.className='stIn';inp.id='stRel'+i;
+  inp.maxLength=12;inp.setAttribute('aria-label',name);
+  inp.oninput=function(){ST.rel[i]={v:inp.value,t:Date.now(),by:MP.role};
+   send({t:'st_rel',i:i,v:inp.value})};
+  row.appendChild(inp);area.appendChild(row)});
+ area.appendChild(btn('放下笔',function(){ST.relMine=true;
+  send({t:'st_relDone'});checkRel()}));
+}
+function checkRel(){if(ST.relMine&&ST.relTheirs)taskDone(2,'关系栏,两个人写完了。')}
+function buildDoorGuest(area){
+ var lab=document.createElement('div');lab.className='hint';lab.id='stDoorLab';
+ lab.textContent='门把在你手里,门在她眼里。一起用力。';area.appendChild(lab);
+ var hold=btn('按住门把',function(){});area.appendChild(hold);
+ hold.addEventListener('pointerdown',function(){ST.doorMine=true;send({t:'st_door',on:1})});
+ ['pointerup','pointerleave'].forEach(function(ev){
+  hold.addEventListener(ev,function(){ST.doorMine=false;send({t:'st_door',on:0})})});
+ var fin=document.createElement('div');fin.id='stFinal';area.appendChild(fin);
+}
+function stepTap(who){
+ if(ST.third){stumble('第三个人还没走过去。');return}
+ if(who!==ST.expect){stumble(who===MP.role?'抢步了。手松了一下。':'她抢步了。');return}
+ ST.steps++;ST.expect=ST.expect==='host'?'guest':'host';
+ var ground='wood';
+ try{footstepSound(who==='host'?-.38:.38,ground,who==='host'?1:.58)}catch(e){}
+ send({t:'st_step',who:who,n:ST.steps});
+ paintSteps();
+ if(ST.steps===8)thirdPerson();
+ if(ST.steps>=12)taskDone(3,'牵着手,走完了这一段。脚步合上了。');
+}
+function paintSteps(){
+ var lab=$('stStepLab');if(lab)lab.textContent=ST.third?
+  '第三个人的脚步。停下,两个人一起屏息。':
+  '走了 '+ST.steps+' 步。'+(ST.expect===MP.role?'轮到你。':'等她。');
+ var hl=$('stHostStepLab');if(hl)hl.textContent=lab?lab.textContent:'';
+}
+function stumble(msg){
+ ST.steps=Math.max(0,ST.steps-2);ST.expect=ST.steps%2?'guest':'host';
+ send({t:'st_stumble',n:ST.steps});
+ try{ghost(msg,'',30,38)}catch(e){}paintSteps();
+}
+function thirdPerson(){
+ ST.third=1;paintSteps();
+ [0,650,1300,1950].forEach(function(ms,i){
+  setTimeout(function(){try{footstepSound(-.15+i*.1,'wood',.35+i*.22)}catch(e){}},ms)});
+ setTimeout(function(){
+  if(ST.breathMine&&ST.breathTheirs){ST.third=0;
+   mpLogBook('第三个人走过去了。两个人谁也没出声。');paintSteps()}
+  else{ST.third=0;ST.steps=6;ST.expect='host';
+   S.sanity=Math.max(0,(S.sanity||82)-8);save();
+   mpLogBook('屏息没对上。第三个人停了一下。');
+   send({t:'st_stumble',n:6});paintSteps();
+   triggerRescue('breath')}
+ },3400);
+}
+/* ---- 小耳侧任务卡 ---- */
+function paintHostTask(){
+ var act=ST.taskAct,card=$('stCard');if(!card)return;
+ card.innerHTML='<div class="hint">'+esc(TASK_HINT[act]||'')+'</div>';
+ var area=document.createElement('div');card.appendChild(area);
+ if(act===0){area.innerHTML='<div style="font-size:23px;line-height:2.1">'+
+   '她回头催我走<span class="stGap" id="stGapH">＿</span>些。<br>字在她手里。</div>'}
+ else if(act===1){
+  area.innerHTML='<div style="font-size:20px;line-height:2">墙在她手里。她拖近,你的字就被挤。</div>';
+  area.appendChild(btn('回望',function(){
+   send({t:'st_look'});mpLogBook('小耳回望了。');
+   setTimeout(function(){
+    if(ST.hiding){taskDone(1,'她躲开了。回望时,身后什么都没有。')}
+    else{S.sanity=Math.max(0,(S.sanity||82)-12);save();
+     mpFlash('m26',2600);mpLogBook('回望时,她没躲开。看见了。');
+     send({t:'st_found'});triggerRescue('found');
+     setTimeout(function(){taskDone(1,'看见了,又装作没看见。')},1200)}
+   },2400)}));
+ }else if(act===2){buildRel(area)}
+ else if(act===3){
+  var lab=document.createElement('div');lab.className='hint';lab.id='stHostStepLab';
+  lab.textContent='你先迈左脚。';area.appendChild(lab);
+  area.appendChild(btn('迈左脚',function(){stepTap('host')}));
+  var br=btn('按住屏息',function(){});area.appendChild(br);
+  br.addEventListener('pointerdown',function(){ST.breathMine=true;send({t:'st_breath',on:1})});
+  br.addEventListener('pointerup',function(){ST.breathMine=false;send({t:'st_breath',on:0})});
+ }else if(act===4){
+  var lab4=document.createElement('div');lab4.className='hint';lab4.id='stWallLab';
+  lab4.textContent='敲墙。她在墙后。';area.appendChild(lab4);
+  area.appendChild(btn('敲',function(){ST.knocks++;
+   try{knockSound(-.25,.55,false)}catch(e){}
+   send({t:'st_knock',n:ST.knocks});
+   lab4.textContent='敲了 '+ST.knocks+' 下。等墙后。';
+   clearTimeout(ST.wallTimer);
+   ST.wallTimer=setTimeout(function(){
+    if(!ST.done[4]){S.sanity=Math.max(0,(S.sanity||82)-6);save();
+     taskDone(4,'敲了很久,墙后没有回声。墙又近了。')}},12000)}));
+ }else if(act===5){
+  area.innerHTML='<div class="hint" id="stVoiceH">众声还没到。先过她的手。</div>';
+ }else if(act===6){
+  var lab6=document.createElement('div');lab6.className='hint';lab6.id='stDoorLabH';
+  lab6.textContent='门在你眼里,门把在她手里。一起用力。';area.appendChild(lab6);
+  var hold=btn('按住推门',function(){});area.appendChild(hold);
+  hold.addEventListener('pointerdown',function(){ST.doorMine=true;send({t:'st_door',on:1})});
+  ['pointerup','pointerleave'].forEach(function(ev){
+   hold.addEventListener(ev,function(){ST.doorMine=false;send({t:'st_door',on:0})})});
+  var fin=document.createElement('div');fin.id='stFinalH';area.appendChild(fin);
+ }
+ var later=btn('先读这一页',function(){closeTask()});area.appendChild(later);
+}
+/* 门:同时用力累计 */
+setInterval(function(){
+ if(!MP.on||ST.done[6])return;
+ if(ST.doorMine&&ST.doorTheirs){ST.doorProg=Math.min(1,ST.doorProg+.025);
+  if(ST.doorProg>=1&&ST.finalStage===0){ST.finalStage=1;
+   mpLogBook('门开了。两个人推的。终局时,各选各的。');
+   if(currentNode&&(currentNode.type==='door'||currentNode.from>=24))showFinalChoice();
+   else taskDone(6,'门推开了。终局的选择,留到门前。')}}
+ else ST.doorProg=Math.max(0,ST.doorProg-.012);
+ var t='门缝 '+(Math.round(ST.doorProg*100))+'%。两个人同时用力才涨。';
+ var a=$('stDoorLab'),b=$('stDoorLabH');
+ if(a&&ST.finalStage===0)a.textContent=t;
+ if(b&&ST.finalStage===0)b.textContent=t;
+},120);
+function showFinalChoice(){
+ document.body.classList.add('mp-swap');
+ var html='<div class="hint">颜色换过来了。谁在正面,谁在背面?</div>';
+ [['person','望向她'],['door','走向门']].forEach(function(o){
+  html+='<button class="stBtn" data-fin="'+o[0]+'">'+o[1]+'</button>'});
+ [$('stFinal'),$('stFinalH')].forEach(function(el){
+  if(!el)return;el.innerHTML=html;
+  el.querySelectorAll('[data-fin]').forEach(function(b){
+   b.onclick=function(){MP.finalMine=b.dataset.fin;
+    send({t:'finalChoice',choice:MP.finalMine});
+    el.innerHTML='<div class="hint">选了。等她选。选之前,还能敲门板商量——也能骗。</div>';
+    maybeCode()}})});
+ if(MP.role==='guest')paintStage();
+}
+var CODE_SEQ=['S','S','L','S','S','L'];
+function maybeCode(){
+ if(!MP.finalMine||!MP.finalTheirs||ST.finalStage!==1)return;
+ ST.finalStage=2;ST.codeStep=0;ST.codeTurn='host';
+ var html='<div class="hint" id="stCodeLab">敲暗号:短、短、长、短、短、长。轮流敲,按住久一点是长。</div>'+
+  '<button class="stBtn" id="stCodeBtn" style="font-size:34px;padding:26px 44px">门板</button>';
+ [$('stFinal'),$('stFinalH')].forEach(function(el){
+  if(!el)return;el.innerHTML=html;
+  var b=el.querySelector('#stCodeBtn');
+  b.addEventListener('pointerdown',function(){ST.codeDown=Date.now();
+   try{audioInit()}catch(e){}});
+  b.addEventListener('pointerup',function(){
+   if(ST.codeTurn!==MP.role){try{ghost('还没轮到你。','',32,42)}catch(e){}return}
+   var dur=Date.now()-ST.codeDown,kind=dur>=520?'L':'S';
+   send({t:'st_code',kind:kind});applyCode(MP.role,kind)})});
+}
+function applyCode(who,kind){
+ if(who!==ST.codeTurn)return;
+ try{knockSound(who==='host'?-.25:.25,kind==='L'?.6:.4,kind==='L')}catch(e){}
+ if(kind!==CODE_SEQ[ST.codeStep]){
+  ST.codeStep=0;ST.codeTurn='host';
+  mpLogBook('暗号敲错了。从头来。');
+  try{ghost('不对。门后静了一下。','',30,38)}catch(e){}
+ }else{ST.codeStep++;ST.codeTurn=ST.codeTurn==='host'?'guest':'host';
+  if(ST.codeStep>=6){ST.finalStage=3;
+   mpLogBook('暗号对上了。短短长,短短长。');
+   taskDone(6,'门后有人,也在往外推。');return}}
+ var lab=document.querySelectorAll('#stCodeLab');
+ lab.forEach(function(el){el.textContent='暗号 '+ST.codeStep+'/6 · '+
+  (ST.codeTurn===MP.role?'轮到你敲。':'等她敲。')});
+}
+/* 救人:限时按住 */
+function triggerRescue(why){
+ send({t:'st_rescueAsk',why:why});
+ mpLogBook(MP.me+'出事了。等'+MP.other+'拉一把。');
+}
+function showRescueAsk(){
+ var card=$('stCard');taskEl.classList.add('on');
+ card.innerHTML='<div class="hint">「'+esc(MP.other)+'。」<br>她快没了。按住,把她拉回来。十秒。</div>';
+ var hold=btn('按住,拉她回来',function(){});card.appendChild(hold);
+ var prog=0,down=false,t0=Date.now();
+ hold.addEventListener('pointerdown',function(){down=true});
+ hold.addEventListener('pointerup',function(){down=false});
+ var iv=setInterval(function(){
+  if(down)prog+=.05;
+  if(prog>=1){clearInterval(iv);send({t:'st_rescued'});
+   mpLogBook('把'+MP.other+'拉回来了。');closeTask()}
+  else if(Date.now()-t0>10000){clearInterval(iv);
+   send({t:'st_notRescued'});mpLogBook('没拉住。'+MP.other+'那一幕,重来了。');
+   closeTask()}
+ },120);
+}
+/* ---- 收消息:机关 ---- */
+function stageHandle(m){
+ if(m.t==='st_sew'){if(MP.role==='host'){ST.sewPos=Math.max(ST.sewPos,m.pos||0);
+   try{ghost('她缝完了这一页。','',26,34);needleSound()}catch(e){}paintSew()}}
+ else if(m.t==='st_done'){if(!ST.done[m.act]){ST.done[m.act]=1;
+   mpLogBook('第'+(m.act+1)+'幕的机关,两个人一起过了。');closeTask();paintStage()}}
+ else if(m.t==='st_char'){var g=$('stGapH');if(g){g.textContent=m.ch;g.classList.add('xtBleed')}
+   mpLogBook('那一句被缝成了「走'+m.ch+'些」。')}
+ else if(m.t==='st_wall'){ST.wall=m.v;
+   var w=$('textWrap');if(w){w.style.setProperty('--sq',(0.15+m.v*0.85).toFixed(2));
+    w.style.transform='scaleX('+(1-m.v*0.07).toFixed(3)+')'}
+   try{ghost(m.v>.72?'墙贴上来了。':(m.v<.3?'天回来了一点。':'墙动了。'),'',24,36)}catch(e){}}
+ else if(m.t==='st_hide'){ST.hiding=!!m.on}
+ else if(m.t==='st_look'){try{ghost('她回望了。躲。','',28,38);buzz([50,70,50])}catch(e){}}
+ else if(m.t==='st_found'){mpFlash('m26',2600);
+   try{ghost('被看见了。','',30,40)}catch(e){}}
+ else if(m.t==='st_rel'){var inp=$('stRel'+m.i);
+   var mine=ST.rel[m.i];
+   if(inp){if(mine&&mine.by===MP.role&&Date.now()-mine.t<1600&&mine.v!==m.v){
+     inp.classList.add('blot');inp.disabled=true;
+     mpLogBook('两个人写了同一格。洇成墨团了。')}
+    else inp.value=m.v}}
+ else if(m.t==='st_relDone'){ST.relTheirs=true;checkRel()}
+ else if(m.t==='st_step'){ST.steps=m.n;ST.expect=m.who==='host'?'guest':'host';
+   try{footstepSound(m.who==='host'?-.38:.38,'wood',m.who==='host'?1:.58)}catch(e){}
+   paintSteps();if(ST.steps===8&&!ST.third)thirdPerson();
+   if(ST.steps>=12)taskDone(3,'牵着手,走完了这一段。')}
+ else if(m.t==='st_stumble'){ST.steps=m.n;ST.expect=ST.steps%2?'guest':'host';paintSteps()}
+ else if(m.t==='st_breath'){ST.breathTheirs=!!m.on}
+ else if(m.t==='st_knock'){ST.knocks=m.n;var l=$('stKnockLab');
+   if(l)l.textContent='她敲了 '+m.n+' 下。回不回,你定。';
+   try{knockSound(.3,.5,false)}catch(e){}}
+ else if(m.t==='st_reply'){ST.replies=m.n;var l2=$('stWallLab');
+   if(m.silent){if(l2)l2.textContent='墙后没有回声。'}
+   else{try{knockSound(.3,.5,false)}catch(e){}
+    if(l2)l2.textContent='墙后回了 '+m.n+' 下。'}}
+ else if(m.t==='st_voice'){var v=$('stVoiceH');
+   if(!m.text){mpLogBook('众声那句,被扣下了。什么都没听见。');
+    if(v)v.textContent='什么都没听见。她扣下了什么?';
+    setTimeout(function(){taskDone(5,'沉默,也是答复。')},1600)}
+   else if(v){v.innerHTML='众声问:「'+esc(m.text)+'」<br>';
+    [['信','信了'],['不信','没信'],['沉默','沉默']].forEach(function(o){
+     v.appendChild(btn(o[0],function(){
+      send({t:'st_voiceAns',ans:o[1]});
+      mpLogBook('众声那句,小耳'+o[1]+'。');
+      taskDone(5,'问题到耳朵里了。答没答,都算数。')}))})}}
+ else if(m.t==='st_voiceAns'){mpLogBook('她'+m.ans+'。');
+   taskDone(5,'问题递过去了。她答了。')}
+ else if(m.t==='st_door'){ST.doorTheirs=!!m.on}
+ else if(m.t==='st_code'){applyCode(MP.role==='host'?'guest':'host',m.kind)}
+ else if(m.t==='st_rescueAsk'){showRescueAsk()}
+ else if(m.t==='st_rescued'){S.sanity=Math.min(100,(S.sanity||82)+22);save();
+   try{ghost('有人把你拉回来了。','',28,38);breathSound()}catch(e){}
+   mpLogBook('被拉回来了。还在这儿。')}
+ else if(m.t==='st_notRescued'){S.sanity=Math.max(18,(S.sanity||82)-14);save();
+   mpLogBook('没人拉。这一幕,重来。')}
+ else if(m.t==='finalChoice'){maybeCode()}
+}
+var _handle=handle;
+handle=function(m){_handle(m);try{stageHandle(m)}catch(e){}};
+/* 推进闸门:小听没缝完,小耳翻不了页 */
+var _adv2=advance;
+advance=function(){
+ if(MP.on&&MP.connected&&MP.role==='host'&&MP.started&&!typing&&
+    !askOpen()&&ST.sewPos<S.pos){
+  try{ghost('她还没缝完这一页。','',30,36);buzz([40,60,40])}catch(e){}
+  paintSew();return}
+ if(MP.on&&MP.connected&&MP.role==='guest'){paintStage();return}
+ _adv2()};
+var _render2=renderNode;
+renderNode=function(idx,instant){_render2(idx,instant);
+ if(MP.on&&MP.started){ST.sewProg=0;
+  var act=actNow();
+  if(act!==ST.taskAct&&!ST.done[act]){ST.taskAct=act;
+   var tb=$('stTask');if(tb){tb.dataset.built='';tb.dataset.act=''}
+   setTimeout(function(){openTask(act)},650)}
+  if(act===6&&ST.finalStage===1&&currentNode&&
+     (currentNode.type==='door'||currentNode.from>=24)){
+   ST.done[6]=0;openTask(6);showFinalChoice()}
+  paintStage()}};
+openBack=function(){paintStage()};
+fab.onclick=function(){if(!ST.done[actNow()])openTask(actNow())};
+var _goTo=goToPos;
+goToPos=function(pos){_goTo(pos);ST.sewPos=-1;ST.sewProg=0;
+ setTimeout(paintStage,80)};
+var _startBtn=$('mpStart');
+if(_startBtn){var _oldStart=_startBtn.onclick;
+ _startBtn.onclick=function(){_oldStart&&_oldStart.call(this);
+  ST.sewPos=-1;setTimeout(function(){openTask(actNow());paintStage()},700)}}
+maybeCombo=function(){maybeCode()};
+setInterval(paintStage,2600);
+
 paintDrawer();
 })();
 </script>
