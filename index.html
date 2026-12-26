@@ -13,8 +13,11 @@
   var coarse=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
   var touchNarrow=('ontouchstart' in window)&&Math.min(innerWidth,screen.width||innerWidth)<=820;
   var auto=(coarse||touchNarrow)?'mobile':'desktop';
-  var mode=(pref==='mobile'||pref==='desktop')?pref:
-    ((force==='mobile'||force==='desktop')?force:auto);
+  /* 手机强制手机版:旧的手动选择(曾选电脑版)直接作废并清掉,不再进错版 */
+  if(auto==='mobile'){pref='';try{localStorage.removeItem('zai-ui-mode')}catch(e){}}
+  var mode=(auto==='mobile')?'mobile':
+    ((pref==='mobile'||pref==='desktop')?pref:
+    ((force==='mobile'||force==='desktop')?force:auto));
   window.__UI_MODE=mode;window.__UI_MODE_AUTO=auto;window.__UI_MODE_PREF=pref;
   document.documentElement.classList.add(mode==='mobile'?'mode-mobile':'mode-desktop');
 }catch(e){window.__UI_MODE='desktop';
@@ -3604,7 +3607,7 @@ document.getElementById('photo').addEventListener('pointerup',function(){
 });
 
 /* ================= 渲染呼吸组 ================= */
-var typing=false,typeTimer=0,autoTimer=0,askPending=null,currentNode=null,openAskKey='';
+var typing=false,typingDone=true,typeTimer=0,autoTimer=0,askPending=null,currentNode=null,openAskKey='';
 function $(id){return document.getElementById(id)}
 function toast(t){
   var el=$('toast');el.textContent=t;el.classList.add('on');
@@ -3637,7 +3640,6 @@ var BLOOD_LINE={'4:187':1};
 function lineClass(c,i,t){
   if(i===0)return'line chapter';
   if(t==='---')return'line sep';
-  if(IMPACT[c+':'+i])return'line impact';
   var v=voiceOf(c,i);
   var vc=v?(' voice-'+v):'';
   if(BLOOD_LINE[c+':'+i])vc+=' blood-line';
@@ -3649,6 +3651,7 @@ function lineClass(c,i,t){
   if(/你现在快乐吗|为什么不快乐|为什么一定要快乐/.test(t))vc+=' reverse-walk';
   if(/墙正在倒塌|墙再次倒塌|人群.*欢呼|有人在欢呼|开始欢呼/.test(t))vc+=' drown-line';
   if(v==='crowd'&&i%2===0)vc+=' reverse-walk';            /* 众声字倒走 */
+  if(IMPACT[c+':'+i])return'line impact'+vc;
   if(t.charAt(0)==='「')return'line dialogue'+vc+(S.gaze.person>S.gaze.window&&v==='xiao'?' warm':'');
   if(t.slice(-1)==='？')return'line question'+vc;
   return'line'+vc;
@@ -3875,59 +3878,86 @@ function renderNode(idx,instant){
   if(n.type==='blankRelation'){openBlankRelation();return}
   if(n.type==='door'){openFinal();return}
   if(n.type==='bookEnd'){openBook(true);return}
-  var wrap=$('textWrap');wrap.replaceChildren();
-  var spans=[];
+  /* 旧段落彻底清除,再进新段:正文/回声/残影一律清干净,不叠字 */
+  var wrap=$('textWrap');wrap.replaceChildren();wrap.classList.remove('settled');
+  clearGhosts();
+  var _after=$('afterimage');if(_after){_after.classList.remove('on');_after.textContent=''}
+  wrap.style.setProperty('--sqx',(1-sq*.075).toFixed(3));
+  var _still=!!S.settings.still||!!(window.matchMedia&&
+    matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var _maxDelay=0,_lineIdx=0;
   for(var i=n.from;i<=n.to;i++){
     var t=ACTS[n.c][i];
     var p=document.createElement('p');
-    p.className=lineClass(n.c,i,t);
+    var _lc=lineClass(n.c,i,t);
+    p.className=_lc;
     var shown=(t==='---')?'· · ·':t;
-    /* 正文整段纯文本:禁止逐字 span/打字机/散开/吞字字效。
-       只有可翻的词与血字保留 span,其余一律文本节点,整段淡入。 */
+    var _v=voiceOf(n.c,i);
+    var _ld=instant?0:Math.min(.4,_lineIdx*.13);
+    p.style.setProperty('--ld',_ld.toFixed(2)+'s');
+    /* 逐字/逐句渐显:每字从一开始就占位(span 在 DOM 里),
+       只用 opacity/transform 合成层动画错峰浮现;
+       不用随机间距、不吞字、不散开——字效在,字一个不少。 */
+    var _step=_v==='mom'?.055:_v==='xiao'?.09:_v==='crowd'?.045:
+      (/impact|chapter/.test(_lc)?.12:.035);
+    if(shown.length>1)_step=Math.min(_step,1.05/shown.length);
+    if(instant||_still)_step=0;
     var _flips=(i===0||t==='---')?[]:findFlips(shown,4);
     var _flipAt={};_flips.forEach(function(f){_flipAt[f.at]=f});
     var _bloodCh=BLOOD_CHAR[n.c+':'+i]||'';
-    var _pos=0;
-    while(_pos<shown.length){
-      var _f=_flipAt[_pos];
+    var _bloodAt=_bloodCh?shown.indexOf(_bloodCh):-1;
+    var _absentAt=_lc.indexOf('absent-line')>=0?shown.indexOf('以后'):-1;
+    var _doorLine=_lc.indexOf('door-extinguish')>=0;
+    var _drownLine=_lc.indexOf('drown-line')>=0;
+    for(var _pos=0;_pos<shown.length;_pos++){
+      var _ch=shown.charAt(_pos);
+      if(_ch==='\n'){p.appendChild(document.createTextNode('\n'));continue}
+      var sp=document.createElement('span');
+      var _cls='ch seen';
+      var _f=null,_fStart=-1;
+      for(var _fa in _flipAt){var _ff=_flipAt[_fa];
+        if(_pos>=+_fa&&_pos<+_fa+_ff.word.length){_f=_ff;_fStart=+_fa}}
       if(_f){
-        var _key=n.c+':'+i+':'+_pos;
-        for(var _k=0;_k<_f.word.length;_k++){
-          var s=document.createElement('span');
-          s.className='ch flip seen';s.title='点一下，翻面';
-          s.dataset.key=n.c+':'+i+':'+(_pos+_k);
-          s.dataset.flipKey=_key;s.dataset.flipWord=_f.word;
-          s.dataset.flipAlt=_f.alt;s.dataset.flipIdx=String(_k);
-          s.dataset.orig=_f.word.charAt(_k);
-          s.textContent=_f.word.charAt(_k);
-          if(S.flips&&S.flips[_key]){
-            s.classList.add('flipped');
-            s.textContent=(_k===_f.word.length-1)?_f.alt.slice(_k):(_f.alt.charAt(_k)||'');
-          }
-          s.dataset.ch=s.textContent.charAt(0)||_f.word.charAt(_k);
-          if(S.kept[s.dataset.key])s.classList.add('kept');
-          p.appendChild(s);spans.push(s);
+        _cls+=' flip';
+        var _fk=n.c+':'+i+':'+_fStart;
+        sp.title='点一下，翻面';
+        sp.dataset.flipKey=_fk;sp.dataset.flipWord=_f.word;
+        sp.dataset.flipAlt=_f.alt;
+        sp.dataset.flipIdx=String(_pos-_fStart);
+        sp.dataset.orig=_ch;
+        if(S.flips&&S.flips[_fk]){
+          _cls+=' flipped';
+          var _fi=+sp.dataset.flipIdx;
+          sp.textContent=(_fi===_f.word.length-1)?_f.alt.slice(_fi)
+            :(_f.alt.charAt(_fi)||'');
         }
-        _pos+=_f.word.length;continue;
       }
-      var _next=shown.length;
-      for(var _a=_pos+1;_a<shown.length;_a++){if(_flipAt[_a]){_next=_a;break}}
-      var _seg=shown.slice(_pos,_next);
-      if(_bloodCh&&_seg.indexOf(_bloodCh)>=0){
-        var _bi=_seg.indexOf(_bloodCh);
-        if(_bi>0)p.appendChild(document.createTextNode(_seg.slice(0,_bi)));
-        var _bs=document.createElement('span');
-        _bs.className='ch blood seen';_bs.textContent=_bloodCh;
-        _bs.dataset.key=n.c+':'+i+':'+(_pos+_bi);_bs.dataset.ch=_bloodCh;
-        p.appendChild(_bs);spans.push(_bs);
-        if(_bi+1<_seg.length)
-          p.appendChild(document.createTextNode(_seg.slice(_bi+1)));
-      }else{
-        p.appendChild(document.createTextNode(_seg));
-      }
-      _pos=_next;
+      if(_pos===_bloodAt)_cls+=' blood';
+      else if(_absentAt>=0&&_pos>=_absentAt&&_pos<_absentAt+2)
+        _cls+=' absent-reveal';            /* 小听缺席:先绕空,再浮现 */
+      else if(_v==='mom'){_cls+=' slam';   /* 母亲:字一个个砸下 */
+        if(_ch==='？'||_ch==='?')_cls+=' q-tremble'}
+      else if(_v==='xiao')_cls+=' bloom';  /* 小听:纸白浮出 */
+      else if(_v==='crowd'&&(_pos*3+i)%4===1&&/[\u4e00-\u9fff]/.test(_ch))
+        _cls+=' shadowed';                 /* 众声:一部分字成影 */
+      if(_doorLine&&_ch==='门')_cls+=' door-glow';
+      if(!_drownLine&&drownMode&&_pos%3===0&&/[\u4e00-\u9fff]/.test(_ch)
+         &&_cls.indexOf('slam')<0&&_cls.indexOf('bloom')<0)
+        _cls+=' drown';                    /* 溺水段:字慢慢下沉晕开 */
+      if(!_f&&( _pos*7+i*3)%17===5&&/[\u4e00-\u9fff]/.test(_ch))
+        _cls+=' threaded';                 /* 红线穿笔画,稀疏一针 */
+      sp.className=_cls;
+      sp.dataset.key=n.c+':'+i+':'+_pos;
+      sp.dataset.ch=_ch;
+      if(!sp.textContent)sp.textContent=(_ch===' '?'\u00a0':_ch);
+      if(S.kept[sp.dataset.key])sp.classList.add('kept');
+      var _d=_ld+_pos*_step;
+      sp.style.setProperty('--d',_d.toFixed(3)+'s');
+      if(_d>_maxDelay)_maxDelay=_d;
+      p.appendChild(sp);
     }
     wrap.appendChild(p);
+    _lineIdx++;
     if(i===0&&ACT_ACTION[n.c]){
       var aa=document.createElement('div');aa.className='actAction';
       aa.textContent=ACT_ACTION[n.c];wrap.appendChild(aa);
@@ -3952,13 +3982,24 @@ function renderNode(idx,instant){
   if(n.c===0&&n.from<=41&&n.to>=41&&S.photoTaken)showPhoto(1);
   if(n.c===2&&n.from<=36&&n.to>=36)showPhoto(2);
   if(n.c===5&&n.from<=142&&n.to>=142)showPhoto(3);
-  /* 无打字机:正文整段完整出现,不留空洞 */
-  typing=false;afterTyping(n);
+  /* 字浮现期间 typing=true:点一下是补齐本段,不是跳段;
+     浮现完才进叩问/自动流。instant/静止模式直接完成。 */
+  typingDone=false;
+  if(instant||_still||_maxDelay<=0){typing=false;typingDone=true;afterTyping(n)}
+  else{
+    typing=true;
+    typeTimer=setTimeout(function(){
+      typing=false;
+      if(!typingDone){typingDone=true;afterTyping(n)}
+    },Math.round((_maxDelay+.75)*1000));
+  }
 }
 function finishTyping(){
   clearTimeout(typeTimer);typing=false;
+  /* 点按补齐:本段字效收束,整段完整立现(下一段字效照常) */
+  var w=$('textWrap');if(w)w.classList.add('settled');
   document.querySelectorAll('#textWrap .ch').forEach(function(s){s.classList.add('seen')});
-  if(currentNode)afterTyping(currentNode);
+  if(currentNode&&!typingDone){typingDone=true;afterTyping(currentNode)}
 }
 function afterTyping(n){
   var rb=document.querySelector('.redBlank');
@@ -4054,30 +4095,37 @@ function openAsk(key){
   var who=document.createElement('div');who.className='who';
   who.textContent='—— '+def.who+' · '+({near:'贴耳',far:'遥远',blur:'模糊',inner:'内在'})[def.dist]+' ——';
   var qd=document.createElement('div');qd.className='q'+(q.length>26?' long':'');
-  /* 叩问整句完整出现:纯文本,只留可翻的词是 span */
+  /* 叩问逐字出现:母亲砸字、小听浮现、众声成影;字从一开始占位不缺字 */
   var _qf=findFlips(q,2),_qAt={};
   _qf.forEach(function(f){_qAt[f.at]=f});
-  var _qp=0;
-  while(_qp<q.length){
-    var _q=_qAt[_qp];
-    if(_q){
-      for(var _qk=0;_qk<_q.word.length;_qk++){
-        var sp=document.createElement('span');
-        sp.className='ch flip';sp.title='点一下，翻面';
-        sp.dataset.flipKey='ask:'+key+':'+_qp;
-        sp.dataset.flipWord=_q.word;sp.dataset.flipAlt=_q.alt;
-        sp.dataset.flipIdx=String(_qk);sp.dataset.orig=_q.word.charAt(_qk);
-        sp.textContent=_q.word.charAt(_qk);sp.dataset.ch=sp.textContent;
-        (function(el){el.addEventListener('click',function(){
-          toggleFlip(el)})})(sp);
-        qd.appendChild(sp);
-      }
-      _qp+=_q.word.length;continue;
+  var _qVoice=el.dataset.voice;
+  var _qStep=_qVoice==='mom'?.06:_qVoice==='xiao'?.1:.05;
+  if(q.length>1)_qStep=Math.min(_qStep,1.1/q.length);
+  for(var _qp=0;_qp<q.length;_qp++){
+    var _qch=q.charAt(_qp);
+    var sp=document.createElement('span');
+    var _qcls='ch seen';
+    var _qflip=null,_qStart=-1;
+    for(var _qa in _qAt)if(_qp>=+_qa&&_qp<+_qa+_qAt[_qa].word.length)
+      {_qflip=_qAt[_qa];_qStart=+_qa}
+    if(_qflip){
+      _qcls+=' flip';sp.title='点一下，翻面';
+      sp.dataset.flipKey='ask:'+key+':'+_qStart;
+      sp.dataset.flipWord=_qflip.word;sp.dataset.flipAlt=_qflip.alt;
+      sp.dataset.flipIdx=String(_qp-_qStart);
+      sp.dataset.orig=_qch;
+      (function(el2){el2.addEventListener('click',function(){
+        toggleFlip(el2)})})(sp);
     }
-    var _qn=q.length;
-    for(var _qa=_qp+1;_qa<q.length;_qa++){if(_qAt[_qa]){_qn=_qa;break}}
-    qd.appendChild(document.createTextNode(q.slice(_qp,_qn)));
-    _qp=_qn;
+    if(_qVoice==='mom'){_qcls+=' slam';
+      if(_qch==='？'||_qch==='?')_qcls+=' q-tremble'}
+    else if(_qVoice==='xiao')_qcls+=' bloom';
+    else if(_qp%4===1&&/[\u4e00-\u9fff]/.test(_qch))_qcls+=' shadowed';
+    sp.className=_qcls;
+    sp.textContent=(_qch===' '?'\u00a0':_qch);
+    sp.dataset.ch=_qch;
+    sp.style.setProperty('--d',(_qp*_qStep).toFixed(3)+'s');
+    qd.appendChild(sp);
   }
   /* 顺序紊乱:答案先于问题——你上一次的回答先浮出来,问题才砸下 */
   var prevAns=answerOf('prologue')||echoPool()[echoPool().length-1];
@@ -5714,7 +5762,17 @@ function showPrologue(done){
   var line=$('pLine'),area=$('pArea');
   function renderStep(){
     line.className='p-line'+(i===0?' p-dim':i>=2?' mom':'');
-    line.textContent=steps[i]; /* 整句完整,不逐字砸 */
+    /* 序幕逐字:母亲的话一个个砸下,其余整句浮现;字占位不缺 */
+    line.replaceChildren();
+    var _ps=steps[i],_pStep=i>=2?.07:.05;
+    if(_ps.length>1)_pStep=Math.min(_pStep,1.1/_ps.length);
+    for(var _pp=0;_pp<_ps.length;_pp++){
+      var _psp=document.createElement('span');
+      _psp.className='ch seen'+(i>=2?' slam':'');
+      _psp.textContent=(_ps.charAt(_pp)===' '?'\u00a0':_ps.charAt(_pp));
+      _psp.style.setProperty('--d',(_pp*_pStep).toFixed(3)+'s');
+      line.appendChild(_psp);
+    }
     if(i>=2)needleSound();
     line.style.animation='none';void line.offsetWidth;line.style.animation='';
     murmur(i<2?-.6:0,.04,380+i*60);
@@ -10473,7 +10531,7 @@ var xProgEl=document.createElement('div');xProgEl.className='xProg';
 xCover.append(xDailyBtn,xProgEl);
 (function(){
   var menu=document.querySelector('#cover .menu');
-  if(menu&&menu.parentNode)menu.parentNode.appendChild(xCover);
+  if(menu&&menu.parentNode)menu.parentNode.insertBefore(xCover,menu.nextSibling);
 })();
 function xPaintCover(){
   var today=xToday(),done=X.daily[today];
@@ -10899,24 +10957,20 @@ setInterval(syncOverlay,350);syncOverlay();
 })();
 </script>
 
-<!-- ===== 根治层:正文整段完整 / 叩问不叠 / 场景立现 =====
-     根因:正文逐字 span + 打字机 opacity:0 + 砸字/浮字/缺席/溺水/熄灭等
-     逐字动画延迟(fill both 先藏字) + 随机间距,手机绘制跟不上就大面积
-     缺字散开;叩问 far/inner 定位压在正文上且问题字逐个延迟出现;
-     场景切换延迟1.2s+交叉淡入1.6s,慢机上长时间近黑。
-     本层配合 JS 改动:正文纯文本整段淡入,只留可翻的词是 span。 -->
+<!-- ===== 呈现层:叩问不叠 / 场景立现(正文字效见文末恢复层) ===== -->
 <style>
 html{translate:no}
 #textWrap{transform:none!important}
-#textWrap .line{direction:ltr!important;unicode-bidi:normal!important;
-  opacity:1!important;filter:none!important;animation:paraIn .55s ease both!important;
-  -webkit-mask-image:none!important;mask-image:none!important;
-  letter-spacing:.03em;line-height:2.02;
+/* 原呈现:舞台中央一页一页,整行 arrive .65s 浮现(opacity+上移7px),
+   行距 2.05,墙越逼近行距/字距越被挤压、整行横向压扁 */
+#textWrap .line{animation:arrive .65s ease both;
+  animation-delay:var(--ld,0s);
+  line-height:calc(2.05 - var(--sq,0)*.5)!important;
+  letter-spacing:calc(.045em - var(--sq,0)*.04em);
+  transform:scaleX(var(--sqx,1));transform-origin:center;
   text-shadow:0 1px 3px #000,0 2px 14px rgba(0,0,0,.92)}
-#textWrap .line:nth-child(2){animation-delay:.07s!important}
-#textWrap .line:nth-child(3){animation-delay:.14s!important}
-#textWrap .line:nth-child(4){animation-delay:.21s!important}
-#textWrap .line:nth-child(n+5){animation-delay:.28s!important}
+@keyframes arrive{from{opacity:0;transform:translateY(7px) scaleX(var(--sqx,1))}
+  to{opacity:1;transform:scaleX(var(--sqx,1))}}
 @keyframes paraIn{from{opacity:0}to{opacity:1}}
 body.still #textWrap .line{animation:none!important}
 @media(prefers-reduced-motion:reduce){#textWrap .line{animation:none!important}}
@@ -10924,22 +10978,20 @@ body.still #textWrap .line{animation:none!important}
 #textWrap .line.chapter,#textWrap .line.sep{text-align:center}
 #textWrap .line.joke-hand{font-size:clamp(19px,5.4vw,26px)}
 #textWrap .line.blood-line{color:#c1271b}
+/* 逐字渐显:字占位,只动 opacity/transform;fill backwards,
+   动画结束后不压住拖字/异象的 transform */
 #textWrap .line .ch,#ask .q .ch,#prologue .p-line .ch{
-  display:inline!important;opacity:1!important;animation:none!important;
-  filter:none!important;margin:0!important;font-size:1em!important;
-  min-width:0!important;border:0!important;color:inherit;
-  text-shadow:inherit;transition:none!important}
-#textWrap .line .ch:not(.dragging){transform:none!important}
-#textWrap .line .ch:after,#textWrap .line .ch:before{display:none!important}
-#textWrap .line .ch.flip{color:#f0c9a8;cursor:pointer;
-  text-decoration:underline dashed rgba(205,58,46,.75);
-  text-underline-offset:5px;text-decoration-thickness:1px}
+  display:inline-block;opacity:1;animation:charIn .65s ease backwards;
+  animation-delay:var(--d,0s);filter:none;margin:0;font-size:1em;
+  min-width:0;border:0;color:inherit;text-shadow:inherit;transition:none}
+@keyframes charIn{from{opacity:0;transform:translateY(7px)}
+  to{opacity:1;transform:none}}
+#textWrap .line .ch.flip{color:#f0c9a8;cursor:pointer}
 #textWrap .line .ch.flip.flipped{color:#eda98d}
 #textWrap .line .ch.kept{color:var(--accent-soft);
   box-shadow:inset 0 -2px 0 rgba(192,90,68,.75)}
-#textWrap .line .ch.blood{color:#c1271b!important}
-#textWrap .line .ch.gone{opacity:.45!important;text-decoration:line-through}
-#textWrap .line .ch.h-blown{transform:none!important;filter:none!important;opacity:1!important}
+#textWrap .line .ch.blood{color:#8f140c!important}
+#textWrap .line .ch.gone{opacity:.28!important;text-decoration:line-through}
 #textWrap.h-shadowFirst .line .ch{opacity:1!important;color:inherit}
 #ask,#ask[data-dist="near"],#ask[data-dist="far"],#ask[data-dist="blur"],
 #ask[data-dist="inner"]{
@@ -10959,7 +11011,8 @@ body.ask-open #textWrap,body.ask-open #ix,body.ask-open #echoLayer,
 body.ask-open #guideHint,body.ask-open #puzzleCard{
   opacity:0!important;visibility:hidden!important;pointer-events:none!important}
 #prologue{background:rgba(6,5,5,.94)!important}
-#prologue .p-line{animation:paraIn .45s ease both!important;letter-spacing:.1em}
+#prologue .p-line{animation:v7in .9s ease both!important;letter-spacing:.12em;line-height:2.05}
+@keyframes v7in{from{opacity:0;filter:blur(5px)}to{opacity:1;filter:none}}
 #scene .layer{transition:opacity .7s ease!important;
   filter:saturate(1.02) contrast(1.03) brightness(.96) sepia(.04)!important}
 #scene .layer.on{opacity:1!important}
@@ -10971,7 +11024,7 @@ body.ask-open #guideHint,body.ask-open #puzzleCard{
 @media(max-width:640px){
   #scene .layer.push{animation:none!important}
   #ask,.sheet,#lookback{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-  #textWrap .line{font-size:17.5px;line-height:1.98}
+  #textWrap .line{font-size:17.5px}
   #stage{padding:13vh 6vw 15vh 44px}
 }
 </style>
@@ -11068,12 +11121,10 @@ html.mode-mobile .line.edge-vanish{opacity:.86;filter:none;
 html.mode-mobile #textWrap.clocked:after{display:none}
 html.mode-mobile .ch[data-voice="crowd"].seen,
 html.mode-mobile #voices .channel .c-line{filter:none!important}
-/* 正文整段立现:不淡入、不逐字 */
-html.mode-mobile #textWrap .line,html.mode-mobile #prologue .p-line{
-  animation:none!important;opacity:1!important}
-html.mode-mobile #textWrap .line .ch{animation:none!important;opacity:1!important;
-  filter:none!important;transition:none!important}
-html.mode-mobile #textWrap .line .ch.gone{opacity:.45!important}
+/* 正文有字效但轻量:只用 opacity/transform 合成动画,不用模糊/混合,
+   字占位错峰浮现,不乱闪不叠字(见文末恢复层手机段) */
+html.mode-mobile #textWrap .line .ch.gone{opacity:.28!important}
+html.mode-mobile #modeSwitch{display:none!important}
 /* 界面不自动隐藏;选择其余淡出但不模糊重绘 */
 html.mode-mobile body.ui-idle header .tools,html.mode-mobile body.ui-idle #chapter,
 html.mode-mobile body.ui-idle #verbs,html.mode-mobile body.ui-idle #hint,
@@ -11099,6 +11150,7 @@ try{
     if(db)db.setAttribute('aria-pressed',window.__UI_MODE==='desktop'?'true':'false');
   }
   function choose(mode){
+    if(window.__UI_MODE_AUTO==='mobile')return; /* 手机强制手机版 */
     if(window.__UI_MODE===mode)return;
     try{localStorage.setItem('zai-ui-mode',mode)}catch(e){}
     location.reload();
@@ -11110,5 +11162,209 @@ try{
     auto:window.__UI_MODE_AUTO,pref:window.__UI_MODE_PREF||''}};
 }catch(e){}})();
 </script>
+
+<!-- ===== 文字呈现恢复层 =====
+     恢复被删的特殊处理:逐字/逐句渐显、母亲砸字、小听缺席浮现、
+     溺水下沉、墙挤压、反向阅读、十六处专属字效。
+     全部只用 opacity/transform(+电脑版少量 blur)合成层动画,
+     字从一开始占位,不随机间距、不吞字、不散开;
+     手机版同字效的轻量版(无 blur/无混合),不乱闪不叠字。 -->
+<style>
+/* 封面:今日众声加回(手写小字,菜单下方);计数行不加回 */
+#xCover .xProg{display:none!important}
+#xCover button{max-width:min(88vw,36em);line-height:1.9;text-align:center}
+/* 反向阅读:字倒走,右往左 */
+#textWrap .line.reverse-walk{direction:rtl;unicode-bidi:bidi-override;text-align:center}
+/* 母亲砸字 / 问号震 */
+#textWrap .line .ch.slam,#ask .q .ch.slam,#prologue .p-line .ch.slam{
+  animation:slamIn .38s cubic-bezier(.2,1.6,.4,1) backwards;
+  animation-delay:var(--d,0s)}
+#textWrap .line .ch.slam.q-tremble,#ask .q .ch.slam.q-tremble{
+  animation:slamIn .38s cubic-bezier(.2,1.6,.4,1) backwards,
+    qTremble .5s ease-in-out infinite alternate;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .4s)}
+/* 小听浮现:纸白从模糊里浮出 */
+#textWrap .line .ch.bloom,#ask .q .ch.bloom{
+  animation:bloomIn 1.6s ease backwards;animation-delay:var(--d,0s)}
+/* 小听缺席:先缺席绕空(红虚线空位),再浮现 */
+#textWrap .line .ch.absent-reveal{min-width:1em;
+  border:1px dashed transparent;border-radius:2px;
+  animation:absentReveal 5.2s ease backwards;animation-delay:var(--d,0s)}
+@keyframes absentReveal{0%,42%{color:transparent;text-shadow:none;
+    border-color:rgba(179,49,44,.78);transform:translateY(.12em)}
+  72%{border-color:rgba(179,49,44,.28)}
+  100%{border-color:transparent;transform:none}}
+/* 众声成影 */
+#textWrap .line .ch.shadowed,#ask .q .ch.shadowed{
+  opacity:.55!important;filter:blur(.6px)}
+/* 血字洇开 */
+#textWrap .line .ch.blood{
+  text-shadow:0 0 8px rgba(150,20,12,.85),0 2px 4px rgba(90,8,5,.75);
+  animation:bloodSeep 3s ease backwards;animation-delay:var(--d,0s)}
+/* 溺水下沉 */
+#textWrap .line .ch.drown,#textWrap .line.drown-line .ch{
+  animation:charIn .65s ease backwards,
+    drownSink 7s ease-in-out infinite alternate;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .7s)}
+@keyframes drownSink{0%{transform:translateY(0);filter:blur(0);opacity:1}
+  100%{transform:translateY(.22em);filter:blur(2.4px);opacity:.45}}
+/* 胡同玩笑:暖黄手写轻跳 */
+#textWrap .line.joke-hand .ch{
+  animation:charIn .65s ease backwards,
+    jokeHop 2.6s ease-in-out infinite alternate;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .7s)}
+/* 多了一扇门:字逐个熄灭,只剩门透光 */
+#textWrap .line.door-extinguish .ch{
+  animation:charIn .65s ease backwards,charOut 4.6s ease forwards;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .8s)}
+#textWrap .line.door-extinguish .ch.door-glow{color:#f0d9a8!important;
+  text-shadow:0 0 16px rgba(255,214,160,.95),0 0 42px rgba(255,190,110,.55);
+  animation:charIn .65s ease backwards,
+    doorGlowPulse 3.4s ease-in-out infinite alternate;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .8s)}
+@keyframes charOut{0%{opacity:1}100%{opacity:.07;filter:blur(2px)}}
+@keyframes doorGlowPulse{from{filter:brightness(1)}to{filter:brightness(1.35)}}
+/* 没开灯:字随阅读变暗 */
+#textWrap .line.dimming .ch{
+  animation:charIn .65s ease backwards,dimLight 13s ease forwards;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .8s)}
+@keyframes dimLight{0%{opacity:1;filter:brightness(1.08)}
+  100%{opacity:.48;filter:brightness(.55) blur(.5px)}}
+/* 未知声音:半透明,边缘消失 */
+#textWrap .line.edge-vanish{filter:blur(.45px);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent);
+  animation:arrive .65s ease both,edgeVanish 9s ease-in-out infinite alternate;
+  animation-delay:var(--ld,0s),.65s}
+/* 反义字:微呼吸发光 + 针孔小点 + 悬停一针穿笔画(无下划线) */
+#textWrap .line .ch.flip{
+  animation:charIn .65s ease backwards,
+    flipBreath 4.8s ease-in-out infinite alternate;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .65s)}
+#textWrap .line .ch.flip.slam{
+  animation:slamIn .38s cubic-bezier(.2,1.6,.4,1) backwards,
+    flipBreath 4.8s ease-in-out infinite alternate;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .4s)}
+#textWrap .line .ch.flip.bloom{
+  animation:bloomIn 1.6s ease backwards,
+    flipBreath 4.8s ease-in-out infinite alternate;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + 1.6s)}
+@keyframes flipBreath{
+  from{text-shadow:0 0 5px rgba(205,58,46,.20),0 1px 3px rgba(0,0,0,.9)}
+  to{text-shadow:0 0 15px rgba(205,58,46,.58),0 0 3px rgba(232,106,82,.5),
+    0 1px 3px rgba(0,0,0,.9)}}
+#textWrap .line .ch.flip:after{content:'';position:absolute;inset:auto;
+  right:-.16em;top:.06em;width:.24em;height:.24em;border-radius:50%;
+  pointer-events:none;opacity:.55;
+  background:radial-gradient(circle,rgba(26,7,5,.95) 0 26%,
+    rgba(205,58,46,.92) 42%,rgba(205,58,46,.28) 62%,transparent 74%);
+  animation:pinBreath 4.8s ease-in-out infinite alternate}
+@keyframes pinBreath{from{opacity:.38;transform:scale(.82)}
+  to{opacity:.95;transform:scale(1.12)}}
+#textWrap .line .ch.flip:before{content:'';position:absolute;
+  left:-14%;right:-14%;top:52%;height:1px;pointer-events:none;opacity:0;
+  transform:rotate(-9deg) scaleX(.2);transform-origin:left center;
+  background:linear-gradient(90deg,transparent,rgba(232,80,62,.95) 18%,
+    rgba(205,58,46,.95) 82%,transparent)}
+#textWrap .line .ch.flip:hover:before{animation:oneStitch .85s ease both}
+#textWrap .line .ch.absent-reveal.flip{
+  animation:absentReveal 5.2s ease backwards;animation-delay:var(--d,0s)}
+/* 红线穿笔画 */
+#textWrap .line .ch.threaded{position:relative}
+#textWrap .line .ch.threaded:after{content:'';position:absolute;inset:auto;
+  left:-8%;right:-8%;top:52%;height:2px;pointer-events:none;
+  background:repeating-linear-gradient(90deg,#b3312c 0 5px,transparent 5px 9px);
+  transform:rotate(-16deg);opacity:.78;border-radius:2px}
+/* 点按补齐本段:字效收束,整段立现 */
+#textWrap.settled .line,#textWrap.settled.settled .line .ch{animation:none!important;opacity:1}
+#textWrap.settled .ch.shadowed{opacity:.55!important}
+#textWrap.settled .ch.gone{opacity:.28!important}
+#textWrap.settled .line.edge-vanish{opacity:.86;filter:none;
+  -webkit-mask-image:none;mask-image:none}
+/* 静止模式/减动效:字效停,字全在 */
+body.still #textWrap .line,body.still #textWrap .ch,
+body.still #ask .q .ch,body.still #prologue .p-line .ch{
+  animation:none!important;opacity:1}
+body.still #textWrap .ch.shadowed{opacity:.55!important}
+body.still #textWrap .ch.gone{opacity:.28!important}
+@media(prefers-reduced-motion:reduce){
+  #textWrap .line,#textWrap .ch,#ask .q .ch,#prologue .p-line,
+  #prologue .p-line .ch{animation:none!important;opacity:1}
+  #textWrap .ch.shadowed{opacity:.55!important}
+  #textWrap .ch.gone{opacity:.28!important}}
+/* ---------- 手机版:同字效,轻量合成版(无 blur/无混合/无 steps) ---------- */
+@keyframes slamInM{0%{opacity:0;transform:translateY(-.4em) scale(1.45) rotate(-3deg)}
+  55%{opacity:1;transform:translateY(.04em) scale(.96)}100%{opacity:1;transform:none}}
+@keyframes bloomInM{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes absentRevealM{0%,40%{opacity:0;border-color:rgba(179,49,44,.78);
+    transform:translateY(.12em)}100%{opacity:1;border-color:transparent;transform:none}}
+@keyframes drownSinkM{from{transform:translateY(0);opacity:1}
+  to{transform:translateY(.16em);opacity:.62}}
+@keyframes charOutM{from{opacity:1}to{opacity:.2}}
+@keyframes dimLightM{from{opacity:1}to{opacity:.62}}
+@keyframes doorGlowM{from{opacity:.75}to{opacity:1}}
+html.mode-mobile #textWrap .line{
+  animation:arrive .5s ease both!important;animation-delay:var(--ld,0s)!important}
+html.mode-mobile #prologue .p-line{
+  animation:arrive .5s ease both!important}
+html.mode-mobile #textWrap .line .ch,html.mode-mobile #ask .q .ch,
+html.mode-mobile #prologue .p-line .ch{
+  animation:charIn .5s ease backwards!important;
+  animation-delay:var(--d,0s)!important;touch-action:pan-y}
+html.mode-mobile #textWrap .line .ch.slam,html.mode-mobile #ask .q .ch.slam,
+html.mode-mobile #prologue .p-line .ch.slam{
+  animation:slamInM .34s cubic-bezier(.2,1.6,.4,1) backwards!important;
+  animation-delay:var(--d,0s)!important}
+html.mode-mobile #textWrap .line .ch.slam.q-tremble,
+html.mode-mobile #ask .q .ch.slam.q-tremble{
+  animation:slamInM .34s cubic-bezier(.2,1.6,.4,1) backwards,
+    qTremble .5s ease-in-out infinite alternate!important;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .36s)!important}
+html.mode-mobile #textWrap .line .ch.bloom,html.mode-mobile #ask .q .ch.bloom{
+  animation:bloomInM 1.2s ease backwards!important;
+  animation-delay:var(--d,0s)!important}
+html.mode-mobile #textWrap .line .ch.absent-reveal{
+  animation:absentRevealM 4.2s ease backwards!important;
+  animation-delay:var(--d,0s)!important}
+html.mode-mobile #textWrap .line .ch.shadowed,
+html.mode-mobile #ask .q .ch.shadowed{opacity:.62!important;filter:none!important}
+html.mode-mobile #textWrap .line .ch.blood{
+  animation:charIn .6s ease backwards!important;
+  animation-delay:var(--d,0s)!important}
+html.mode-mobile #textWrap .line .ch.drown,
+html.mode-mobile #textWrap .line.drown-line .ch{
+  animation:charIn .5s ease backwards,
+    drownSinkM 7s ease-in-out infinite alternate!important;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .55s)!important}
+html.mode-mobile #textWrap .line.joke-hand .ch{
+  animation:charIn .5s ease backwards,
+    jokeHop 2.6s ease-in-out infinite alternate!important;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .55s)!important}
+html.mode-mobile #textWrap .line.door-extinguish .ch{
+  animation:charIn .5s ease backwards,charOutM 4.6s ease forwards!important;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .65s)!important}
+html.mode-mobile #textWrap .line.door-extinguish .ch.door-glow{
+  animation:charIn .5s ease backwards,
+    doorGlowM 3.4s ease-in-out infinite alternate!important;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .65s)!important}
+html.mode-mobile #textWrap .line.dimming .ch{
+  animation:charIn .5s ease backwards,dimLightM 13s ease forwards!important;
+  animation-delay:var(--d,0s),calc(var(--d,0s) + .65s)!important}
+html.mode-mobile #textWrap .line.edge-vanish{
+  animation:arrive .5s ease both!important;animation-delay:var(--ld,0s)!important;
+  opacity:.86;filter:none;-webkit-mask-image:none;mask-image:none}
+html.mode-mobile #textWrap .line .ch.flip,
+html.mode-mobile #textWrap .line .ch.flip.slam,
+html.mode-mobile #textWrap .line .ch.flip.bloom{
+  animation:charIn .5s ease backwards!important;
+  animation-delay:var(--d,0s)!important}
+html.mode-mobile #textWrap .line .ch.absent-reveal.flip{
+  animation:absentRevealM 4.2s ease backwards!important;
+  animation-delay:var(--d,0s)!important}
+html.mode-mobile #textWrap.settled .line,
+html.mode-mobile #textWrap.settled.settled .line .ch{animation:none!important;opacity:1}
+html.mode-mobile #textWrap.settled .ch.shadowed{opacity:.62!important}
+html.mode-mobile #textWrap.settled .ch.gone{opacity:.28!important}
+</style>
 </body>
 </html>
