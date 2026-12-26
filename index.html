@@ -1697,6 +1697,7 @@ body.ask-open #puzzleCard{display:none!important}
 <script src="assets-mp2.js"></script>
 <script src="assets-mpvoice.js"></script>
 <script src="assets-v5.js"></script>
+<script src="assets-v5audio.js"></script>
 <script>
 'use strict';
 /* 原文:用户亲写,完整保留,不改写不删减 */
@@ -6257,7 +6258,7 @@ function openSettings(){
     '<div id="histBox"></div>'+
     '<div class="musicCredit">音乐《Hush After Goodbye》· '+
     '<a href="https://www.casper.tw/free-music/sad/#bgm-000418" target="_blank" rel="noopener">casper.tw 免费音乐库</a>'+
-    '（免费可商用）</div></div>';
+    '（免费可商用）<br>联机恐怖层《Ghost Processional》· Kevin MacLeod / Incompetech · CC BY 4.0</div></div>';
   $('setSpeed').value=String(st.speed);
   $('setAuto').checked=st.auto;$('setSound').checked=st.sound;
   $('setVol').value=st.volume;$('setStill').checked=st.still;$('setSub').checked=st.subtitles;
@@ -16043,6 +16044,20 @@ var HOST_FRAGS=[
  {x:.80,y:'22%',t:'耳朵里循环播放着一首歌。'}];
 var VOICES=['你快乐吗','吃了吗','走这么快干什么','她在等你吗','你为什么不说话','回头看看'];
 var sewScene=null;
+/* 声音:真录音CC0脚步/针线/胡同夜;Ghost Processional只进恐怖层,低音量 */
+var AUD={};
+function aud(k,loop,vol){if(!window.V5_AUD||!V5_AUD[k])return null;
+ if(!AUD[k]){AUD[k]=new Audio(V5_AUD[k]);AUD[k].loop=!!loop}
+ AUD[k].volume=vol;return AUD[k]}
+function audPlay(k,loop,vol){var a=aud(k,loop,vol);if(a)a.play().catch(function(){})}
+function audStop(k){if(AUD[k])AUD[k].pause()}
+function horror(on){if(on)audPlay('ghost',true,.16);else audStop('ghost')}
+function resetV(){var keep=V._phase;
+ V.x=host()?.08:.92;V.peerX=host()?.92:.08;V.target=null;V.peerAt=Date.now();
+ V.sanity=100;V.met=false;V.sewn=false;V.gap='';V.choice='';V.wipe=0;
+ V.antonym='快';V.look=false;V.edit=null;V.dropped='';V.bag=[];V.fake='';
+ V.believed=null;V.echo='';V.sewing=false;V.wiping=false;V.voices=0;
+ V.started=true;V._phase=keep;horror(false)}
 function guestFrag(){return XT_PARAS[0]}
 function renderWords(){
  words.innerHTML='';
@@ -16057,6 +16072,12 @@ function renderWords(){
   if(Math.abs(V.x-f.x)<.24||V.met)d.className+=' on';
   d.innerHTML=chars(f.t);words.appendChild(d);
  });
+ [[.30,'12%','你快乐吗'],[.55,'9%','吃了吗'],[.78,'13%','回头看看']].forEach(function(v){
+  var d=document.createElement('div');d.className='v5w v5voice';
+  d.style.left=((host()?v[0]:1-v[0])*100)+'%';d.style.top=v[1];
+  d.style.transform='translateX(-50%) rotate(-2deg)';
+  if(Math.abs(V.x-v[0])<.20)d.className+=' on';
+  d.innerHTML=chars('「'+v[2]+'」');words.appendChild(d)});
  if(V.echo){var e=document.createElement('div');e.className='v5w v5echo on';
   e.style.left='50%';e.style.top='34%';e.style.transform='translateX(-50%)';
   e.innerHTML=chars(V.echo);words.appendChild(e)}
@@ -16094,7 +16115,7 @@ function renderBar(){
 function finish(){GB.phase='done';gbStore();render()}
 function act(a){
  try{audioInit();needleSound()}catch(e){}
- if(a==='wipe'){V.wiping=true;hint('在照片上拖,擦掉白斑,字会出来。');return}
+ if(a==='wipe'){V.wiping=true;audPlay('paper',true,.5);hint('在照片上拖,擦掉白斑,字会出来。');return}
  if(a==='antonym'){V.antonym=V.antonym==='快'?'慢':'快';
   sendV('antonym',{c:V.antonym});hint('反义翻面:「'+V.antonym+'」。她那边也翻了。');render();return}
  if(a==='look'){V.look=!V.look;sendV('look',{on:V.look?1:0});
@@ -16133,9 +16154,9 @@ function startSew(){
  V.sewing=true;sewEl.className='on';
  sewScene=new SewScene({text:guestFrag(),holes:5,
   sound:function(){try{needleSound()}catch(e){}},
-  onStitch:function(f){sendV('sewprog',{v:f})},
+  onStitch:function(f){audPlay('puncture',false,.8);sendV('sewprog',{v:f})},
   onDone:function(){V.sewn=true;V.sewing=false;sewEl.className='';
-   sendV('sewn',{});hint('缝完了。她那边的字亮了。走近她。');render()}});
+   audPlay('needle',false,.85);sendV('sewn',{});hint('缝完了。她那边的字亮了。走近她。');render()}});
  sewScene.layout(innerWidth,innerHeight);
  hint('拖针到发光针孔,按住刺入,拖开抽线。');
 }
@@ -16145,12 +16166,12 @@ sewCv.addEventListener('pointerdown',function(e){e.preventDefault();sewDown=true
 addEventListener('pointermove',function(e){
  if(V.sewing&&sewDown&&sewScene)sewScene.setPointer(e.clientX,e.clientY,true);
  if(V.wiping&&host()&&e.buttons){V.wipe=Math.min(1,V.wipe+0.025);
-  if(V.wipe>=1){V.wiping=false;sendV('wipe',{v:1});hint('擦干净了。照片里多了一个人影。');render()}
+  if(V.wipe>=1){V.wiping=false;audStop('paper');sendV('wipe',{v:1});hint('擦干净了。照片里多了一个人影。');render()}
   else if(Math.random()<.25)sendV('wipe',{v:V.wipe})}
 });
 addEventListener('pointerup',function(e){sewDown=false;
  if(V.sewing&&sewScene)sewScene.setPointer(e.clientX,e.clientY,false)});
-fakeEl.onclick=function(){fakeEl.className='';V.believed=true;
+fakeEl.onclick=function(){fakeEl.className='';V.believed=true;horror(true);
  sendV('believe',{on:1});hint('你信了它。读本记一笔。')};
 /* 移动:点/拖地面走过去,走太快众声追问 */
 var dragX=null,dragT=0;
@@ -16190,15 +16211,15 @@ function loop(now){
  if(V.target!==null&&GB.phase!=='wait'&&GB.phase!=='done'){
   var d=V.target-V.x,step=Math.sign(d)*Math.min(Math.abs(d),.20*dt);
   if(Math.abs(d)>.004){
-   V.x+=step;V.lastMove=now;
+   V.x+=step;V.lastMove=now;audPlay('stepD',true,.55);audPlay('alley',true,.22);
    if(Math.abs(d)>.45&&Math.random()<dt*1.4){ /* 走太快 */
     V.sanity=Math.max(40,V.sanity-3);V.voices++;
     hint('众声追上来:「'+VOICES[V.voices%VOICES.length]+'」走慢些。');
-    sendV('fast',{sanity:V.sanity});
+    sendV('fast',{sanity:V.sanity});if(V.sanity<92)horror(true);
    }
    if(now-lastSend>120){lastSend=now;sendV('pos',{x:V.x})}
    renderWords();
-  }else V.target=null;
+  }else{V.target=null;audStop('stepD')}
  }
  var dist=Math.abs(V.x-V.peerX);
  if(!V.met&&dist<.14&&GB.phase!=='wait'){
@@ -16224,6 +16245,9 @@ function loop(now){
   if(V.wipe>=1){ctx.save();ctx.fillStyle='#ffd98a';ctx.font='26px "Noto Serif SC",serif';
    ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=10;
    ctx.fillText('别',w/2,h*.38);ctx.restore()}}
+ if(GB.phase!=='wait'&&GB.phase!=='done'&&Date.now()-V.peerAt>9000&&!V._hangHint){
+  V._hangHint=true;hint('红线那头没动静。她留下的字还在,线垂着。等她。')}
+ if(Date.now()-V.peerAt<=9000)V._hangHint=false;
  if(V.sewing&&sewScene){sewScene.step(dt);
   var sc=sewCv.getContext('2d');
   if(sewCv.width!==Math.round(w*dpr)){sewCv.width=w*dpr;sewCv.height=h*dpr}
@@ -16237,7 +16261,8 @@ function render(){
  el.className=on?'on':'';
  document.body.classList.toggle('v5-on',!!on);
  if(!on)return;
- if(!V.started){V.started=true;V.x=host()?.08:.92;V.peerX=host()?.92:.08;V.peerAt=Date.now()}
+ if((GB.phase==='sew'||GB.phase==='read')&&(V._phase==='wait'||V._phase==='done'||!V.started))resetV();
+ V._phase=GB.phase;
  var img=window.V5_IMG?(host()?V5_IMG.front:V5_IMG.back):'';
  if(img)bg.style.backgroundImage='url('+img+')';
  if(GB.phase==='wait'){hint(host()?'等小听进来。胡同那头,她会走过来。':'等小耳开始。你在背面胡同那头。');
@@ -16287,7 +16312,7 @@ gbHandle=function(m){
  }
  _h(m);
 };
-window.__v5Render=render;
+window.__v5Render=render;window.__v5Handle=function(m){handle(m)};
 })();
 
 paintDrawer();
