@@ -12759,8 +12759,10 @@ var LS='zai-mp-v1';
 function store(){try{localStorage.setItem(LS,JSON.stringify(
   {code:MP.code,role:MP.role,pos:S.pos,act:currentNode?currentNode.c:0}))}catch(e){}}
 function stored(){try{return JSON.parse(localStorage.getItem(LS)||'null')}catch(e){return null}}
-function send(m){if(MP.mq&&MP.mq.open){mqPublish(m);return}
- if(MP.conn&&MP.conn.open){try{MP.conn.send(m)}catch(e){}}}
+function send(m){var sent=false;
+ if(MP.mq){mqPublish(m);sent=!!MP.mq.open}
+ if(MP.conn&&MP.conn.open){try{MP.conn.send(m);sent=true}catch(e){}}
+ return sent}
 function log(t){MP.log.unshift(t);MP.log=MP.log.slice(0,8);paintLog()}
 function paintLog(){var el=$('mpLog');if(el)el.innerHTML=MP.log.map(function(s){
   return '<div>'+s.replace(/</g,'&lt;')+'</div>'}).join('')}
@@ -13520,7 +13522,20 @@ function paintStart(){var btn=$('mpStart');if(!btn)return;
  fab.classList.toggle('on',MP.connected);paintPanelImg()}
 
 /* ---------- 中继传输:公共 MQTT broker(WebSocket),双 broker 防单点 ---------- */
-var MQ_BROKERS=['wss://broker-cn.emqx.io:8084/mqtt','wss://broker.emqx.io:8084/mqtt'];
+var MQ_BROKERS=['wss://mqtt.eclipseprojects.io:443/mqtt','wss://broker-cn.emqx.io:8084/mqtt','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+/* 443 中继:ntfy.sh SSE 订阅 + POST 发布,与 MQTT 并行双发,from:seq 去重 */
+function ntfyTopic(){return 'zai-zhong-r-'+String(MP.code||'').toLowerCase()}
+function ntfyStart(){if(!MP.mq||typeof EventSource==='undefined')return;
+ try{var es=new EventSource('https://ntfy.sh/'+ntfyTopic()+'/sse');MP.mq.ntfy=es;
+ es.onopen=function(){if(!MP.mq)return;MP.mq.ntfyOpen=true;mqPaintOpen();
+  if(!MP.connected)send({t:'__hello',role:MP.role});
+  if(MP.role==='host'&&!MP.connected)status('房间开好了。等小听进来。');
+  if(MP.role==='guest'&&!MP.connected)status('正在敲门…')};
+ es.onmessage=function(ev){var d;try{d=JSON.parse(ev.data)}catch(e){return}
+  if(!d||d.event!=='message'||!d.message)return;
+  var wrap;try{wrap=JSON.parse(d.message)}catch(e){return}mqReceive(wrap)};
+ es.onerror=function(){if(MP.mq)MP.mq.ntfyOpen=false;mqPaintOpen()};
+ }catch(e){}}
 function mqTopic(){return 'zai-zhong/r/'+String(MP.code||'').toLowerCase()}
 function mqBytes(str){return new TextEncoder().encode(str)}
 function mqEncStr(str){var b=mqBytes(str);var o=new Uint8Array(b.length+2);
@@ -13534,7 +13549,7 @@ function mqStart(){
  if(MP.mq)mqStop();
  MP.mq={id:MP.role+'-'+Math.random().toString(36).slice(2,10),seq:0,seen:{},
   socks:[],open:false,everOpen:false,lastSeen:0,helloTimer:0,pingTimer:0,dropTimer:0};
- MQ_BROKERS.forEach(function(url,i){mqConnect(url,i)});
+ MQ_BROKERS.forEach(function(url,i){mqConnect(url,i)});ntfyStart();
  MP.mq.helloTimer=setInterval(function(){
   if(MP.on&&!MP.connected)send({t:'__hello',role:MP.role})},2500);
  MP.mq.dropTimer=setInterval(function(){
@@ -13545,7 +13560,8 @@ function mqStart(){
 }
 function mqStop(){if(!MP.mq)return;var mq=MP.mq;MP.mq=null;
  clearInterval(mq.helloTimer);clearInterval(mq.dropTimer);clearInterval(mq.pingTimer);
- mq.socks.forEach(function(sk){if(sk){sk.dead=true;try{sk.ws.close()}catch(e){}}})}
+ mq.socks.forEach(function(sk){if(sk){sk.dead=true;try{sk.ws.close()}catch(e){}}});
+ if(mq.ntfy){try{mq.ntfy.close()}catch(e){}}}
 function mqConnect(url,idx){
  if(!MP.mq)return;
  var sk={url:url,ws:null,ready:false,buf:new Uint8Array(0),pid:1,dead:false,tries:0};
@@ -13566,7 +13582,7 @@ function mqConnect(url,idx){
  open();
 }
 function mqPaintOpen(){if(!MP.mq)return;
- MP.mq.open=MP.mq.socks.some(function(sk){return sk&&sk.ready});
+ MP.mq.open=MP.mq.socks.some(function(sk){return sk&&sk.ready})||!!MP.mq.ntfyOpen;
  if(MP.mq.open)MP.mq.everOpen=true}
 function mqFeed(sk,data){
  sk.buf=mqCat([sk.buf,data]);
@@ -13607,6 +13623,7 @@ function mqPublish(m){
   if(sk&&sk.ready){if((sk.pid&255)===0)sk.pid++;
    body[body.length-mqBytes(wrap).length-1]=sk.pid&255;sk.pid++;
    try{sk.ws.send(mqPkt(0x32,body))}catch(e){}}});
+ try{fetch('https://ntfy.sh/'+ntfyTopic(),{method:'POST',mode:'no-cors',body:wrap}).catch(function(){})}catch(e){}
 }
 function mqReceive(wrap){
  if(!wrap||!MP.mq||wrap.from===MP.mq.id||!wrap.m)return;
