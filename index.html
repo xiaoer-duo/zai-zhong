@@ -13776,7 +13776,7 @@ $('mpCopy').onclick=function(){
   navigator.clipboard.writeText(MP.code).then(done,function(){status('房间码：'+MP.code)});
  else status('房间码：'+MP.code)};
 $('mpStart').onclick=function(){if(MP.role!=='host'||!MP.connected)return;
- var at=(S.started&&S.pos)?S.pos:0;
+ var at=0; /* 灰盒:联机开局强制第一幕,不读单机存档 */
  send({t:'start',pos:at});panel.hidden=true;MP.started=true;
  beginGame(at)};
 
@@ -14641,6 +14641,350 @@ if(_startBtn){var _oldStart=_startBtn.onclick;
   ST.sewPos=-1;setTimeout(function(){openTask(actNow());paintStage()},700)}}
 maybeCombo=function(){maybeCode()};
 setInterval(paintStage,2600);
+
+
+/* ================= 灰盒第一幕(2026-12-26 张听听批准) =================
+   只做第一幕。核心动词:缝(教会)、拖、按住(只露脸)。
+   状态机:开房/加入(面板)→等待开始→缝→读→翻页…→第一幕完停点。
+   联机进度只存在 GB 里,与单机存档 S 完全隔离:开局强制第一幕第一页。
+   旧七幕机关在灰盒期间全部隐藏禁用,不进入后续幕。 */
+var GB={active:false,page:0,prog:0,phase:'wait',peerAt:0,peerHold:false,
+  lastSent:0,dropped:false};
+window.__gb=GB;
+var GB_PAGES=(function(){
+ /* 第一幕页合并:一页约200字,缝一次读一页,不碎成47次拖针 */
+ var nodes=NODES.filter(function(n){return n.c===0}),pages=[],cur=null,chars=0;
+ nodes.forEach(function(n){
+  var len=ACTS[0].slice(n.from,n.to+1).join('').length;
+  if(!cur){cur={c:0,from:n.from,to:n.to};chars=len;return}
+  if(chars+len>210&&chars>=110){pages.push(cur);cur={c:0,from:n.from,to:n.to};chars=len}
+  else{cur.to=n.to;chars+=len}
+ });
+ if(cur)pages.push(cur);
+ return pages;
+})();
+var GB_XT=XT_PARAS.slice(0,7); /* 第一幕对应段落,原稿逐字 */
+var GB_KEY='zai-gb-v1';
+function gbStore(){try{localStorage.setItem(GB_KEY,JSON.stringify(
+  {code:MP.code,role:MP.role,page:GB.page,prog:GB.prog,phase:GB.phase}))}catch(e){}}
+function gbStored(){try{return JSON.parse(localStorage.getItem(GB_KEY)||'null')}catch(e){return null}}
+var gbCss=document.createElement('style');gbCss.textContent=[
+'body.gb-on #mpStage,body.gb-on #mpTask,body.gb-on #mpThread,body.gb-on #mpFab,',
+'body.gb-on #mpDrawer,body.gb-on #mpGuide,body.gb-on #mpRescue,body.gb-on #mpCombo,',
+'body.gb-on #mpBack,body.gb-on #xtReverse,body.gb-on #xtInk,body.gb-on #mpFlash,',
+'body.gb-on #mpScene,body.gb-on #game,body.gb-on #cover{display:none!important}',
+'#gb{position:fixed;inset:0;z-index:86;display:none;overflow:hidden;color:#ece4d4}',
+'#gb.on{display:block}',
+'#gb .gbBg{position:absolute;inset:-3%;background-size:cover;background-position:center 40%;',
+' transition:opacity 1.2s ease}',
+'#gb.host .gbBg{filter:saturate(.82) brightness(.62) sepia(.22)}',
+'#gb.guest .gbBg{filter:saturate(.9) brightness(.66) contrast(1.06);transform:scaleX(-1)}',
+'#gb:after{content:"";position:absolute;inset:0;pointer-events:none;',
+' background:radial-gradient(88% 72% at 50% 44%,transparent 42%,rgba(2,3,8,.78)),',
+' repeating-linear-gradient(0deg,transparent 0 3px,rgba(0,0,0,.12) 3px 4px)}',
+'#gb .gbIn{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;',
+' padding:calc(20px + env(safe-area-inset-top,0px)) 7vw calc(18px + env(safe-area-inset-bottom,0px))}',
+'#gb .gbWho{font-family:var(--hand);font-size:16px;letter-spacing:.34em;opacity:.85;',
+' text-shadow:0 1px 10px #000}',
+'#gb.guest .gbWho{text-align:right}',
+'#gb .gbText{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;',
+' max-width:32em;margin:0 auto;width:100%;overflow-y:auto;padding:12px 2px}',
+'#gb .gbText p{margin:0 0 1.1em;font-size:clamp(17px,4.6vw,21px);line-height:2.05;',
+' text-shadow:0 1px 14px rgba(0,0,0,.95)}',
+'#gb .gbText p.gbTitle{font-family:var(--hand);font-size:clamp(24px,6.4vw,34px);',
+' letter-spacing:.3em;text-align:center}',
+'#gb .gbText p.gbSep{text-align:center;letter-spacing:1em;opacity:.7}',
+'#gb .gbCh{display:inline-block;transition:opacity .6s ease,transform .6s ease,filter .6s ease}',
+'#gb.host .gbCh{opacity:.34;filter:blur(1.6px);transform:scaleX(-1)}',
+'#gb.host .gbCh.lit{opacity:1;filter:none;transform:none}',
+'#gb.guest .gbCh{opacity:.13;filter:blur(3px)}',
+'#gb.guest .gbCh.lit{opacity:.96;filter:none}',
+'#gb .gbHint{font-family:var(--hand);text-align:center;font-size:clamp(18px,4.8vw,22px);',
+' letter-spacing:.14em;color:#f0d9a8;min-height:1.9em;text-shadow:0 1px 12px #000;',
+' transform:rotate(-.7deg)}',
+'#gb .gbStitch{max-width:32em;margin:8px auto 4px;width:100%;height:52px;position:relative;',
+' touch-action:none;cursor:pointer}',
+'#gb .gbTrack{position:absolute;left:0;right:0;top:24px;border-top:2px dashed rgba(236,228,212,.4)}',
+'#gb .gbFill{position:absolute;left:0;top:23px;height:3px;width:0;background:#c22a1e;',
+' border-radius:3px;box-shadow:0 0 12px rgba(194,42,30,.85)}',
+'#gb .gbHole{position:absolute;top:19px;width:11px;height:11px;border-radius:50%;',
+' border:2px solid rgba(240,217,168,.85);transform:translateX(-50%);background:rgba(0,0,0,.35)}',
+'#gb .gbHole.next{animation:gbBreath 1.6s ease-in-out infinite}',
+'#gb .gbHole.done{background:#c22a1e;border-color:#c22a1e}',
+'@keyframes gbBreath{0%,100%{box-shadow:0 0 0 0 rgba(240,217,168,.0);opacity:.75}',
+' 50%{box-shadow:0 0 16px 4px rgba(240,217,168,.55);opacity:1}}',
+'#gb .gbNeedle{position:absolute;top:2px;font-size:30px;color:#f0d9a8;pointer-events:none;',
+' transform:translateX(-50%) rotate(32deg);text-shadow:0 2px 10px #000;transition:left .08s linear}',
+'#gb .gbNext{font-family:var(--hand);font-size:clamp(28px,7vw,38px);letter-spacing:.4em;',
+' color:#ece4d4;background:none;border:0;cursor:pointer;padding:10px 18px 14px;',
+' position:relative;align-self:flex-end;transform:rotate(-1.4deg);',
+' text-shadow:0 1px 14px #000}',
+'#gb .gbNext:after{content:"";position:absolute;left:12%;right:8%;bottom:8px;height:4px;',
+' background:rgba(194,42,30,.92);border-radius:4px;transform:rotate(-.8deg)}',
+'#gb .gbThread{position:absolute;top:14vh;bottom:14vh;width:30px;z-index:3;touch-action:none;',
+' cursor:grab}',
+'#gb.host .gbThread{left:8px}#gb.guest .gbThread{right:8px}',
+'#gb .gbThread i{display:block;width:3px;height:100%;margin:0 auto;border-radius:3px;',
+' background:repeating-linear-gradient(180deg,#c22a1e 0 12px,rgba(194,42,30,.3) 12px 20px);',
+' transition:transform .8s ease,opacity .8s ease;transform-origin:top center}',
+'#gb .gbThread.moving i{animation:gbTremble .5s ease-in-out infinite}',
+'#gb .gbThread.droop i{transform:rotate(5deg) scaleY(.96);opacity:.45;animation:none}',
+'#gb .gbThread.taut i{transform:none;opacity:1;box-shadow:0 0 14px rgba(194,42,30,.9);animation:none}',
+'@keyframes gbTremble{0%,100%{transform:translateX(0)}50%{transform:translateX(2px)}}',
+'#gb .gbEnd{text-align:center;font-family:var(--hand)}',
+'#gb .gbEnd .big{font-size:clamp(30px,8vw,44px);letter-spacing:.4em;margin-bottom:18px}',
+'#gb .gbEnd .small{font-size:18px;letter-spacing:.16em;line-height:2.1;opacity:.92}',
+'body.still #gb .gbHole.next,body.still #gb .gbThread.moving i{animation:none}'
+].join('\n');document.head.appendChild(gbCss);
+var gbEl=document.createElement('section');gbEl.id='gb';
+gbEl.setAttribute('aria-label','联机第一幕');
+gbEl.innerHTML='<div class="gbBg"></div><div class="gbThread" id="gbThread"><i></i></div>'+
+ '<div class="gbIn"><div class="gbWho" id="gbWho"></div>'+
+ '<div class="gbText" id="gbText"></div>'+
+ '<div class="gbHint" id="gbHint" role="status"></div>'+
+ '<div class="gbStitch" id="gbStitch" hidden><div class="gbTrack"></div>'+
+ '<div class="gbFill" id="gbFill"></div><div class="gbNeedle" id="gbNeedle">╱</div></div>'+
+ '<button class="gbNext" id="gbNext" hidden>继续</button></div>';
+document.body.appendChild(gbEl);
+function gbPageLines(page){
+ var n=GB_PAGES[Math.max(0,Math.min(GB_PAGES.length-1,page))];
+ return ACTS[0].slice(n.from,n.to+1);
+}
+function gbGuestPara(page){
+ /* 小听段落按幕内进度逐段解锁:当前段缝到哪读到哪,后面的段落不出现 */
+ var frac=GB_PAGES.length>1?page/(GB_PAGES.length-1):0;
+ var idx=Math.min(GB_XT.length-1,Math.floor(frac*GB_XT.length));
+ var segStart=idx/GB_XT.length,segEnd=(idx+1)/GB_XT.length;
+ var local=Math.max(0,Math.min(1,(frac-segStart)/(segEnd-segStart||1)));
+ return {text:GB_XT[idx],base:local};
+}
+function gbRender(){
+ if(!GB.active)return;
+ var host=MP.role==='host';
+ gbEl.className='on '+(host?'host':'guest');
+ $('gbWho').textContent=host?'小耳 · 正面':'小听 · 背面';
+ var bg=gbEl.querySelector('.gbBg');
+ var img='';
+ if(host){var n=GB_PAGES[GB.page];try{img=IMG[sceneFor(n)[0]]||''}catch(e){}}
+ else img=mpImg('m02');
+ if(img)bg.style.backgroundImage='url('+img+')';
+ var box=$('gbText');box.innerHTML='';
+ var hint=$('gbHint'),stitch=$('gbStitch'),next=$('gbNext');
+ stitch.hidden=true;next.hidden=true;
+ if(GB.phase==='done'){
+  box.innerHTML='<div class="gbEnd"><div class="big">第一幕完</div>'+
+   '<div class="small">缝,学会了。<br>拖和按住,后面慢慢来。<br>'+
+   '先停在这儿,两个人说说话。</div></div>';
+  hint.textContent=GB.dropped?'红线那头断了。回来还在这儿。':'';
+  return;
+ }
+ if(GB.phase==='wait'){
+  box.innerHTML='<div class="gbEnd"><div class="small">'+
+   (host?'等小听进来。':'等小耳开始。')+'<br>这一幕,两个人一起。</div></div>';
+  hint.textContent='';
+  return;
+ }
+ var lines,base=0;
+ if(host)lines=gbPageLines(GB.page);
+ else{var gp=gbGuestPara(GB.page);lines=[gp.text];base=gp.base}
+ var total=0;lines.forEach(function(t){total+=Array.from(t==='---'?'···':t).length});
+ var litFrac=host?GB.prog:Math.min(1,base+(1-base)*GB.prog);
+ var litCount=Math.floor(total*litFrac),seen=0;
+ lines.forEach(function(t){
+  var p=document.createElement('p');
+  if(GB.page===0&&host&&t===ACTS[0][0])p.className='gbTitle';
+  else if(t==='---')p.className='gbSep';
+  Array.from(t==='---'?'· · ·':t).forEach(function(ch){
+   var s=document.createElement('span');
+   s.className='gbCh'+(seen<litCount?' lit':'');
+   s.textContent=ch===' '?'\u00a0':ch;
+   p.appendChild(s);seen++;
+  });
+  box.appendChild(p);
+ });
+ /* 针孔轨:只有小听缝的时候出现 */
+ if(!host&&GB.phase==='sew'){
+  stitch.hidden=false;
+  stitch.querySelectorAll('.gbHole').forEach(function(h){h.remove()});
+  var holes=7,nextHole=Math.floor(GB.prog*holes);
+  for(var i=0;i<holes;i++){
+   var h=document.createElement('div');h.className='gbHole'+
+    (i<nextHole?' done':(i===nextHole?' next':''));
+   h.style.left=((i+.5)/holes*100)+'%';stitch.appendChild(h);
+  }
+  $('gbFill').style.width=(GB.prog*100)+'%';
+  $('gbNeedle').style.left=(GB.prog*100)+'%';
+ }
+ if(host&&GB.phase==='read')next.hidden=false;
+ hint.textContent=gbHintText();
+ gbPaintThread();
+}
+function gbHintText(){
+ if(GB.dropped)return '红线那头断了。房间留着,等她回来。';
+ var host=MP.role==='host';
+ if(GB.phase==='sew'){
+  if(host)return GB.page===0?'她在背面缝。缝一针,你的字亮一分。':
+   (GB.prog>0.02?'她在缝。等她缝完这一页。':'等她缝完这一页。');
+  return GB.page===0?'拖着针,往右缝。缝完,她那边的字就亮了。':
+   '拖着针缝完这一页。她在等你。';
+ }
+ if(GB.phase==='read'){
+  return host?'这一页,她缝完了。读完,点继续。':'缝完了。她在读,等她翻页。';
+ }
+ return '';
+}
+function gbPaintThread(){
+ var th=$('gbThread');if(!th)return;
+ var moving=Date.now()-GB.peerAt<3500;
+ th.className='gbThread'+(GB.peerHold?' taut':
+  (GB.dropped?' droop':(moving?' moving':' droop')));
+}
+setInterval(function(){if(GB.active){gbPaintThread();
+ var h=$('gbHint');if(h&&GB.phase!=='done'&&GB.phase!=='wait')
+  h.textContent=gbHintText()}},1600);
+function gbEnter(page,prog,phase){
+ GB.active=true;MP.started=true;
+ GB.page=Math.max(0,Math.min(GB_PAGES.length-1,page||0));
+ GB.prog=Math.max(0,Math.min(1,prog||0));
+ GB.phase=phase||(GB.prog>=1?'read':'sew');
+ GB.dropped=false;GB.peerAt=Date.now();
+ document.body.classList.add('gb-on');
+ panel.hidden=true;drawer.hidden=true;fab.hidden=true;
+ try{stage.classList.remove('on');taskEl.classList.remove('on');
+  thread.classList.remove('on')}catch(e){}
+ gbStore();gbRender();
+}
+function gbShowWait(){
+ GB.active=true;GB.phase='wait';GB.dropped=false;
+ document.body.classList.add('gb-on');
+ panel.hidden=true;drawer.hidden=true;fab.hidden=true;
+ gbRender();
+}
+/* 小听拖针缝 */
+(function(){
+ var drag=false;
+ function move(e){
+  if(!drag||!GB.active||MP.role!=='guest'||GB.phase!=='sew')return;
+  var r=$('gbStitch').getBoundingClientRect();
+  var x=e.touches?e.touches[0].clientX:e.clientX;
+  var p=Math.max(GB.prog,Math.min(1,(x-r.left)/r.width));
+  if(p===GB.prog)return;
+  GB.prog=p;
+  try{needleSound()}catch(err){}
+  var now=Date.now();
+  if(now-GB.lastSent>90||p>=1){GB.lastSent=now;
+   send({t:'gb_prog',page:GB.page,prog:p})}
+  if(p>=0.985){GB.prog=1;GB.phase='read';
+   send({t:'gb_sewn',page:GB.page});gbStore()}
+  gbRender();
+ }
+ $('gbStitch').addEventListener('pointerdown',function(e){
+  drag=true;try{audioInit()}catch(err){}move(e)});
+ window.addEventListener('pointermove',move);
+ window.addEventListener('pointerup',function(){drag=false});
+})();
+/* 小耳翻页 */
+$('gbNext').onclick=function(){
+ if(!GB.active||MP.role!=='host'||GB.phase!=='read')return;
+ try{audioInit();needleSound()}catch(e){}
+ if(GB.page>=GB_PAGES.length-1){
+  GB.phase='done';send({t:'gb_done'});gbStore();gbRender();return;
+ }
+ GB.page++;GB.prog=0;GB.phase='sew';
+ send({t:'gb_next',page:GB.page});gbStore();gbRender();
+};
+/* 拖与按住:只露脸。拖动红线、按住绷紧,对方能看见。 */
+(function(){
+ var th=$('gbThread'),downAt=0,dragging=false;
+ th.addEventListener('pointerdown',function(e){
+  dragging=true;downAt=Date.now();th.setPointerCapture&&
+   th.setPointerCapture(e.pointerId)});
+ th.addEventListener('pointermove',function(e){
+  if(!dragging)return;
+  var dx=Math.max(-14,Math.min(14,e.movementX||0));
+  th.querySelector('i').style.transform='translateX('+dx+'px)';
+  send({t:'gb_thread',dx:dx})});
+ function up(){
+  if(!dragging)return;dragging=false;
+  th.querySelector('i').style.transform='';
+  if(Date.now()-downAt>420){send({t:'gb_hold',on:1});
+   setTimeout(function(){send({t:'gb_hold',on:0})},900)}
+ }
+ th.addEventListener('pointerup',up);
+ th.addEventListener('pointercancel',up);
+})();
+/* 开始:房主点「一起开始」→ 两边强制第一幕第一页,与单机存档无关 */
+var _gbStartBtn=$('mpStart');
+if(_gbStartBtn)_gbStartBtn.onclick=function(){
+ if(MP.role!=='host'||!MP.connected)return;
+ try{localStorage.removeItem(GB_KEY)}catch(e){}
+ send({t:'gb_start',page:0});
+ gbEnter(0,0,'sew');
+};
+/* 加入者:不读背面全文,进等待画面 */
+openBack=function(){gbShowWait()};
+fab.onclick=function(){};
+/* 收消息:灰盒期间只认 gb_* 与存活信号,旧机关/旧同步一律不进 */
+var _gbHandle=handle;
+handle=function(m){
+ if(!m||!m.t)return;
+ if(m.t.indexOf('gb_')===0){gbHandle(m);return}
+ if(m.t==='hello'){
+  GB.peerAt=Date.now();
+  /* 对方(重)连上:把灰盒状态递过去,回来还在这儿 */
+  var st=gbStored();
+  if(GB.active&&GB.phase!=='wait')
+   send({t:'gb_state',page:GB.page,prog:GB.prog,phase:GB.phase});
+  else if(st&&st.code===MP.code&&st.phase&&st.phase!=='wait')
+   send({t:'gb_state',page:st.page,prog:st.prog,phase:st.phase});
+  return;
+ }
+ if(m.t==='ping'){GB.peerAt=Date.now();return}
+ if(GB.active||MP.on){
+  /* start/sync/pos 等旧同步:单机进度不许串进联机,直接丢弃 */
+  return;
+ }
+ _gbHandle(m);
+};
+function gbHandle(m){
+ GB.peerAt=Date.now();GB.dropped=false;
+ if(m.t==='gb_start'){gbEnter(0,0,'sew')}
+ else if(m.t==='gb_state'){
+  /* 自己还没进灰盒(刚刷新/重连)才采纳对方状态;已在局中以本地为准,
+     避免双发状态互相覆盖。房主状态优先于等待中的客人。 */
+  if(!GB.active||GB.phase==='wait')
+   gbEnter(m.page||0,m.prog||0,m.phase||'sew');
+ }
+ else if(m.t==='gb_prog'){
+  if(MP.role==='host'&&m.page===GB.page&&GB.phase==='sew'){
+   GB.prog=Math.max(GB.prog,Math.min(1,m.prog||0));gbRender()}
+ }
+ else if(m.t==='gb_sewn'){
+  if(MP.role==='host'&&m.page===GB.page){
+   GB.prog=1;GB.phase='read';gbStore();gbRender();
+   try{needleSound()}catch(e){}}
+ }
+ else if(m.t==='gb_next'){
+  if(MP.role==='guest')gbEnter(m.page||0,0,'sew');
+ }
+ else if(m.t==='gb_done'){
+  GB.phase='done';gbStore();gbRender();
+ }
+ else if(m.t==='gb_hold'){GB.peerHold=!!m.on;gbPaintThread()}
+ else if(m.t==='gb_thread'){
+  var th=$('gbThread');
+  if(th){th.querySelector('i').style.transform=
+   'translateX('+Math.max(-14,Math.min(14,m.dx||0))+'px)';
+   clearTimeout(GB._thT);
+   GB._thT=setTimeout(function(){
+    th.querySelector('i').style.transform=''},600)}
+ }
+}
+/* 断线:画面明确停在原地,重连靠 hello→gb_state 回原页 */
+var _gbDrop=onDrop;
+onDrop=function(){_gbDrop();
+ if(GB.active){GB.dropped=true;gbRender()}};
+window.__gbEnter=gbEnter;window.__gbPages=GB_PAGES.length;
 
 paintDrawer();
 })();
