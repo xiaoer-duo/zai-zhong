@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" translate="no" class="notranslate">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="google" content="notranslate">
 <link rel="icon" href="data:,">
 <title>在（）中</title>
 <style>
@@ -3153,7 +3154,7 @@ function setScene(n,instant){
     /* 预加载接下来的画面,交叉淡入不等待 */
     for(var _k=1;_k<=3;_k++){var _n=NODES[S.pos+_k];if(_n){var _im=new Image();_im.src=IMG[sceneFor(_n)[0]]}}
   };
-  if(instant)apply();else sceneTimer=setTimeout(apply,1200);
+  apply(); /* 场景立现:不再延迟1.2s让慢机看黑屏 */
 }
 /* 视差:前景/背景轻微错位。节流合并:变量只挂 #scene(不失效全树样式),
    约 30fps 写一次、0.25px 量化、半秒内收稳——鼠标一动不再整屏重画一两秒 */
@@ -3862,50 +3863,56 @@ function renderNode(idx,instant){
     var p=document.createElement('p');
     p.className=lineClass(n.c,i,t);
     var shown=(t==='---')?'· · ·':t;
-    var vv=voiceOf(n.c,i);
-    var lineSpans=[];
-    Array.from(shown).forEach(function(ch,ci){
-      var s=document.createElement('span');s.className='ch';s.textContent=ch;
-      s.dataset.key=n.c+':'+i+':'+ci;s.dataset.ch=ch;
-      s.style.setProperty('--bd',((ci%9)*.38)+'s');
-      if(S.kept[s.dataset.key])s.classList.add('kept');
-      var seed=((ch.charCodeAt(0)*31+ci*17+i*7)%97)/97;
-      if(vv==='mom'){ /* 砸:间距忽宽忽窄,大小不一 */
-        s.classList.add('slam');s.dataset.voice='mom';
-        s.style.marginRight=((seed-.32)*.34).toFixed(2)+'em';
-        s.style.fontSize=(0.94+seed*.22).toFixed(2)+'em';
-      }else if(vv==='xiao'){s.classList.add('bloom');s.dataset.voice='xiao'}
-      else if(vv==='crowd'){s.dataset.voice='crowd';
-        if(ci%3===2)s.classList.add('shadowed')}
-      if(BLOOD_LINE[n.c+':'+i]||BLOOD_CHAR[n.c+':'+i]===ch){
-        s.classList.add('blood');if(seed>.62)s.classList.add('dry');
-        s.style.animationDelay=(ci*.14)+'s';
+    /* 正文整段纯文本:禁止逐字 span/打字机/散开/吞字字效。
+       只有可翻的词与血字保留 span,其余一律文本节点,整段淡入。 */
+    var _flips=(i===0||t==='---')?[]:findFlips(shown,4);
+    var _flipAt={};_flips.forEach(function(f){_flipAt[f.at]=f});
+    var _bloodCh=BLOOD_CHAR[n.c+':'+i]||'';
+    var _pos=0;
+    while(_pos<shown.length){
+      var _f=_flipAt[_pos];
+      if(_f){
+        var _key=n.c+':'+i+':'+_pos;
+        for(var _k=0;_k<_f.word.length;_k++){
+          var s=document.createElement('span');
+          s.className='ch flip seen';s.title='点一下，翻面';
+          s.dataset.key=n.c+':'+i+':'+(_pos+_k);
+          s.dataset.flipKey=_key;s.dataset.flipWord=_f.word;
+          s.dataset.flipAlt=_f.alt;s.dataset.flipIdx=String(_k);
+          s.dataset.orig=_f.word.charAt(_k);
+          s.textContent=_f.word.charAt(_k);
+          if(S.flips&&S.flips[_key]){
+            s.classList.add('flipped');
+            s.textContent=(_k===_f.word.length-1)?_f.alt.slice(_k):(_f.alt.charAt(_k)||'');
+          }
+          s.dataset.ch=s.textContent.charAt(0)||_f.word.charAt(_k);
+          if(S.kept[s.dataset.key])s.classList.add('kept');
+          p.appendChild(s);spans.push(s);
+        }
+        _pos+=_f.word.length;continue;
       }
-      var _lc=p.className;
-      if(ch==='？'&&(vv==='mom'||/此时此刻/.test(t)))s.classList.add('q-tremble');
-      if(_lc.indexOf('door-extinguish')>=0){
-        if(ch==='门')s.classList.add('door-glow');
-        s.style.animationDelay=(ci*.16)+'s';
+      var _next=shown.length;
+      for(var _a=_pos+1;_a<shown.length;_a++){if(_flipAt[_a]){_next=_a;break}}
+      var _seg=shown.slice(_pos,_next);
+      if(_bloodCh&&_seg.indexOf(_bloodCh)>=0){
+        var _bi=_seg.indexOf(_bloodCh);
+        if(_bi>0)p.appendChild(document.createTextNode(_seg.slice(0,_bi)));
+        var _bs=document.createElement('span');
+        _bs.className='ch blood seen';_bs.textContent=_bloodCh;
+        _bs.dataset.key=n.c+':'+i+':'+(_pos+_bi);_bs.dataset.ch=_bloodCh;
+        p.appendChild(_bs);spans.push(_bs);
+        if(_bi+1<_seg.length)
+          p.appendChild(document.createTextNode(_seg.slice(_bi+1)));
+      }else{
+        p.appendChild(document.createTextNode(_seg));
       }
-      if(_lc.indexOf('absent-line')>=0){
-        s.classList.add('absent-reveal');s.style.animationDelay=(ci*.22)+'s';
-      }else if(S.silences.length&&seed>.986&&ci>2&&ch.trim()&&
-               '，。？！「」·…'.indexOf(ch)<0){
-        s.classList.add('absent');          /* 缺席的字留空,红线绕空 */
-      }else if(seed>.955&&ch.trim()&&'，。？！「」·…'.indexOf(ch)<0){
-        s.classList.add('threaded');        /* 红线穿笔画缝 */
-      }
-      if((n.c>=3||_lc.indexOf('drown-line')>=0)&&seed>.965&&ch.trim()){
-        s.classList.add('drown');s.style.animationDelay=((seed*7)%3).toFixed(2)+'s';
-      }
-      p.appendChild(s);spans.push(s);lineSpans.push(s);
-    });
+      _pos=_next;
+    }
     wrap.appendChild(p);
     if(i===0&&ACT_ACTION[n.c]){
       var aa=document.createElement('div');aa.className='actAction';
       aa.textContent=ACT_ACTION[n.c];wrap.appendChild(aa);
     }
-    if(i!==0&&t!=='---')markFlips(shown,lineSpans,n.c+':'+i,4);
   }
   $('hint').textContent='';
   buildIx(n);
@@ -3926,32 +3933,8 @@ function renderNode(idx,instant){
   if(n.c===0&&n.from<=41&&n.to>=41&&S.photoTaken)showPhoto(1);
   if(n.c===2&&n.from<=36&&n.to>=36)showPhoto(2);
   if(n.c===5&&n.from<=142&&n.to>=142)showPhoto(3);
-  /* 打字机 */
-  var speed=S.settings.speed?Math.min(S.settings.speed,14):0; /* 手机上正文尽快完整,不留空洞 */
-  if(!speed||n.from===0){
-    spans.forEach(function(s,si){
-      if(s.dataset.voice==='mom')s.style.animationDelay=Math.min(si*.008,.55)+'s';
-      if(s.dataset.voice==='xiao')s.style.animationDelay=Math.min(si*.006,.45)+'s';
-      s.classList.add('seen')});
-    typing=false;afterTyping(n)}
-  else{
-    typing=true;var k=0;
-    clearTimeout(typeTimer);
-    var tick=function(){
-      if(k>=spans.length){typing=false;afterTyping(n);return}
-      var sp=spans[k++];sp.classList.add('seen');
-      var d=speed;
-      if(sp.dataset.voice==='mom')d=speed*3;       /* 一个个砸,但不久等 */
-      else if(sp.dataset.voice==='xiao')d=speed*2;  /* 慢慢浮 */
-      else if(sp.dataset.voice==='crowd')d=speed*1.2;
-      else{for(var _e=0;_e<2&&k<spans.length;_e++)spans[k++].classList.add('seen')}  /* 叙述三字一拍,尽快连贯 */
-      /* 标点晚半拍:逗号顿一下,句号多停一口气,字才像人写的 */
-      if('，、；：'.indexOf(sp.dataset.ch)>=0)d+=34;
-      else if('。？！…'.indexOf(sp.dataset.ch)>=0)d+=70;
-      typeTimer=setTimeout(tick,d);
-    };
-    tick();
-  }
+  /* 无打字机:正文整段完整出现,不留空洞 */
+  typing=false;afterTyping(n);
 }
 function finishTyping(){
   clearTimeout(typeTimer);typing=false;
@@ -4051,32 +4034,38 @@ function openAsk(key){
   var who=document.createElement('div');who.className='who';
   who.textContent='—— '+def.who+' · '+({near:'贴耳',far:'遥远',blur:'模糊',inner:'内在'})[def.dist]+' ——';
   var qd=document.createElement('div');qd.className='q'+(q.length>26?' long':'');
-  var qSpans=[];
-  Array.from(q).forEach(function(ch,ci){
-    var sp=document.createElement('span');sp.className='ch';sp.textContent=ch;
-    if(el.dataset.voice==='mom'){
-      var seed=((ch.charCodeAt(0)*31+ci*17)%97)/97;
-      sp.style.marginRight=((seed-.32)*.3).toFixed(2)+'em';
-      sp.style.animationDelay=(ci*.13)+'s';
-      if(ch==='？')sp.classList.add('q-tremble');
-    }else if(el.dataset.voice==='xiao')sp.style.animationDelay=(ci*.06)+'s';
-    sp.dataset.ch=ch;
-    sp.addEventListener('click',function(){
-      if(sp.classList.contains('flip'))toggleFlip(sp);
-      else charNote(ch,'ask');
-    });
-    qd.appendChild(sp);qSpans.push(sp);
-  });
-  markFlips(q,qSpans,'ask:'+key,2);
+  /* 叩问整句完整出现:纯文本,只留可翻的词是 span */
+  var _qf=findFlips(q,2),_qAt={};
+  _qf.forEach(function(f){_qAt[f.at]=f});
+  var _qp=0;
+  while(_qp<q.length){
+    var _q=_qAt[_qp];
+    if(_q){
+      for(var _qk=0;_qk<_q.word.length;_qk++){
+        var sp=document.createElement('span');
+        sp.className='ch flip';sp.title='点一下，翻面';
+        sp.dataset.flipKey='ask:'+key+':'+_qp;
+        sp.dataset.flipWord=_q.word;sp.dataset.flipAlt=_q.alt;
+        sp.dataset.flipIdx=String(_qk);sp.dataset.orig=_q.word.charAt(_qk);
+        sp.textContent=_q.word.charAt(_qk);sp.dataset.ch=sp.textContent;
+        (function(el){el.addEventListener('click',function(){
+          toggleFlip(el)})})(sp);
+        qd.appendChild(sp);
+      }
+      _qp+=_q.word.length;continue;
+    }
+    var _qn=q.length;
+    for(var _qa=_qp+1;_qa<q.length;_qa++){if(_qAt[_qa]){_qn=_qa;break}}
+    qd.appendChild(document.createTextNode(q.slice(_qp,_qn)));
+    _qp=_qn;
+  }
   /* 顺序紊乱:答案先于问题——你上一次的回答先浮出来,问题才砸下 */
   var prevAns=answerOf('prologue')||echoPool()[echoPool().length-1];
   var pre=null;
   if(prevAns&&Math.random()<.75){
     pre=document.createElement('div');pre.className='preEcho';
     pre.textContent='「'+prevAns+'」';
-    qd.style.opacity='0';
-    setTimeout(function(){qd.style.transition='opacity .7s';qd.style.opacity='1';
-      if(pre)pre.style.opacity='.35'},1050);
+    setTimeout(function(){if(pre)pre.style.opacity='.35'},1050);
   }
   var ops=document.createElement('div');ops.className='ops';
   var free=document.createElement('div');free.className='free';
@@ -5705,17 +5694,8 @@ function showPrologue(done){
   var line=$('pLine'),area=$('pArea');
   function renderStep(){
     line.className='p-line'+(i===0?' p-dim':i>=2?' mom':'');
-    if(i>=2){
-      line.replaceChildren();
-      Array.from(steps[i]).forEach(function(ch,ci){
-        var sp=document.createElement('span');sp.className='ch';sp.textContent=ch;
-        var seed=((ch.charCodeAt(0)*31+ci*17)%97)/97;
-        sp.style.marginRight=((seed-.32)*.3).toFixed(2)+'em';
-        sp.style.animationDelay=(ci*.14)+'s';
-        line.appendChild(sp);
-      });
-      needleSound();
-    }else line.textContent=steps[i];
+    line.textContent=steps[i]; /* 整句完整,不逐字砸 */
+    if(i>=2)needleSound();
     line.style.animation='none';void line.offsetWidth;line.style.animation='';
     murmur(i<2?-.6:0,.04,380+i*60);
     if(i<steps.length-1)return;
@@ -5793,8 +5773,8 @@ function restart(skipConfirm){
     var settings=S.settings,runs=S.runs||0,opens=S.opens||0,stay=S.lastStayMs||0;
     S=freshState();S.settings=settings;S.runs=runs;S.opens=opens;
     S.lastStayMs=stay;saveNow();
-    $('cover').hidden=true;$('game').hidden=false;
-    showPrologue(function(){beginGame(0)});
+    $('cover').hidden=true;$('game').hidden=true;clearTimeout(autoTimer);
+    showPrologue(function(){beginGame(0)}); /* 序幕期间游戏不露字、不自走 */
   };
   if(skipConfirm||!S.started){doIt();return}
   /* 不用系统弹窗:封面内确认 */
@@ -8194,8 +8174,7 @@ var MUTATE={'她':'它','我':'你','门':'墙','家':'墙','听':'耳','回':'�
 function mutateOneChar(){
   var spans=Array.prototype.slice.call(
     document.querySelectorAll('#textWrap .line .ch.seen'));
-  var cand=spans.filter(function(sp){return MUTATE[sp.dataset.ch]&&
-    sp.textContent===sp.dataset.ch});
+  var cand=spans.filter(function(sp){return false}); /* 正文不改字 */
   if(!cand.length)return false;
   var sp=cand[Math.floor(Math.random()*cand.length)];
   sp.textContent=MUTATE[sp.dataset.ch];
@@ -10877,6 +10856,93 @@ function syncOverlay(){
   }catch(e){}
 }
 setInterval(syncOverlay,350);syncOverlay();
+})();
+</script>
+
+<!-- ===== 根治层:正文整段完整 / 叩问不叠 / 场景立现 =====
+     根因:正文逐字 span + 打字机 opacity:0 + 砸字/浮字/缺席/溺水/熄灭等
+     逐字动画延迟(fill both 先藏字) + 随机间距,手机绘制跟不上就大面积
+     缺字散开;叩问 far/inner 定位压在正文上且问题字逐个延迟出现;
+     场景切换延迟1.2s+交叉淡入1.6s,慢机上长时间近黑。
+     本层配合 JS 改动:正文纯文本整段淡入,只留可翻的词是 span。 -->
+<style>
+html{translate:no}
+#textWrap{transform:none!important}
+#textWrap .line{direction:ltr!important;unicode-bidi:normal!important;
+  opacity:1!important;filter:none!important;animation:paraIn .55s ease both!important;
+  -webkit-mask-image:none!important;mask-image:none!important;
+  letter-spacing:.03em;line-height:2.02;
+  text-shadow:0 1px 3px #000,0 2px 14px rgba(0,0,0,.92)}
+#textWrap .line:nth-child(2){animation-delay:.07s!important}
+#textWrap .line:nth-child(3){animation-delay:.14s!important}
+#textWrap .line:nth-child(4){animation-delay:.21s!important}
+#textWrap .line:nth-child(n+5){animation-delay:.28s!important}
+@keyframes paraIn{from{opacity:0}to{opacity:1}}
+body.still #textWrap .line{animation:none!important}
+@media(prefers-reduced-motion:reduce){#textWrap .line{animation:none!important}}
+#textWrap .line.dialogue,#textWrap .line.question,#textWrap .line.impact,
+#textWrap .line.chapter,#textWrap .line.sep{text-align:center}
+#textWrap .line.joke-hand{font-size:clamp(19px,5.4vw,26px)}
+#textWrap .line.blood-line{color:#c1271b}
+#textWrap .line .ch,#ask .q .ch,#prologue .p-line .ch{
+  display:inline!important;opacity:1!important;animation:none!important;
+  filter:none!important;margin:0!important;font-size:1em!important;
+  min-width:0!important;border:0!important;color:inherit;
+  text-shadow:inherit;transition:none!important}
+#textWrap .line .ch:not(.dragging){transform:none!important}
+#textWrap .line .ch:after,#textWrap .line .ch:before{display:none!important}
+#textWrap .line .ch.flip{color:#f0c9a8;cursor:pointer;
+  text-decoration:underline dashed rgba(205,58,46,.75);
+  text-underline-offset:5px;text-decoration-thickness:1px}
+#textWrap .line .ch.flip.flipped{color:#eda98d}
+#textWrap .line .ch.kept{color:var(--accent-soft);
+  box-shadow:inset 0 -2px 0 rgba(192,90,68,.75)}
+#textWrap .line .ch.blood{color:#c1271b!important}
+#textWrap .line .ch.gone{opacity:.45!important;text-decoration:line-through}
+#textWrap .line .ch.h-blown{transform:none!important;filter:none!important;opacity:1!important}
+#textWrap.h-shadowFirst .line .ch{opacity:1!important;color:inherit}
+#ask,#ask[data-dist="near"],#ask[data-dist="far"],#ask[data-dist="blur"],
+#ask[data-dist="inner"]{
+  left:4vw!important;right:4vw!important;width:auto!important;max-width:640px;
+  margin:0 auto;top:auto!important;
+  bottom:calc(14px + var(--bottom-pad))!important;transform:none!important;
+  text-align:center!important;z-index:42;
+  background:rgba(12,10,8,.90)!important;border:1px solid rgba(236,228,212,.18)!important;
+  border-radius:8px;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  max-height:70dvh;overflow-y:auto;padding:20px 18px 16px}
+#ask .q{opacity:1!important;filter:none!important;letter-spacing:.05em;
+  font-size:clamp(18px,5vw,23px);line-height:1.85;overflow-wrap:anywhere}
+#ask .ops,#ask[data-dist="far"] .ops,#ask[data-dist="blur"] .ops,
+#ask .free,#ask[data-dist="far"] .free,#ask[data-dist="blur"] .free{
+  justify-content:center!important}
+body.ask-open #textWrap,body.ask-open #ix,body.ask-open #echoLayer,
+body.ask-open #guideHint,body.ask-open #puzzleCard{
+  opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+#prologue{background:rgba(6,5,5,.94)!important}
+#prologue .p-line{animation:paraIn .45s ease both!important;letter-spacing:.1em}
+#scene .layer{transition:opacity .7s ease!important;
+  filter:saturate(1.02) contrast(1.03) brightness(.96) sepia(.04)!important}
+#scene .layer.on{opacity:1!important}
+#grade{opacity:.08!important}
+#vignette{background:radial-gradient(115% 90% at 50% 46%,transparent 62%,rgba(5,4,3,.42) 100%)!important}
+#grain{animation:none!important;opacity:.07!important}
+#horrorVig{box-shadow:inset 0 0 22vmax 6vmax rgba(0,0,0,.55)!important}
+#lampOut{opacity:.4!important}
+@media(max-width:640px){
+  #scene .layer.push{animation:none!important}
+  #ask,.sheet,#lookback{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  #textWrap .line{font-size:17.5px;line-height:1.98}
+  #stage{padding:13vh 6vw 15vh 44px}
+}
+</style>
+<script>
+(function(){'use strict';
+try{
+  document.documentElement.setAttribute('translate','no');
+  document.documentElement.classList.add('notranslate');
+  if(document.body){document.body.setAttribute('translate','no');
+    document.body.classList.add('notranslate')}
+}catch(e){}
 })();
 </script>
 </body>
