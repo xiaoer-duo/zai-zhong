@@ -3174,7 +3174,7 @@ function setScene(n,instant){
     on.style.backgroundPosition=POS[img]||'center';
     document.getElementById('practical').classList.toggle('on',kind==='table'||kind==='window');
     /* 预加载接下来的画面,交叉淡入不等待 */
-    for(var _k=1;_k<=3;_k++){var _n=NODES[S.pos+_k];if(_n){var _im=new Image();_im.src=IMG[sceneFor(_n)[0]]}}
+    for(var _k=1;_k<=3;_k++){var _n=NODES[S.pos+_k];if(_n){var _u=IMG[sceneFor(_n)[0]];if(_u){var _im=new Image();_im.src=_u}}}
   };
   apply(); /* 场景立现:不再延迟1.2s让慢机看黑屏 */
 }
@@ -6779,7 +6779,7 @@ var rfReduced=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)
 function makeRedFigure(id,cfg){
   var el=$(id);if(!el)return null;
   var NS='http://www.w3.org/2000/svg';
-  var tex=document.createElement('img');tex.className='rfTex';tex.alt='';tex.src=EMBED_IMG.rfTex;el.appendChild(tex);
+  var tex=document.createElement('img');tex.className='rfTex';tex.alt='';if(EMBED_IMG.rfTex)tex.src=EMBED_IMG.rfTex;el.appendChild(tex);
   var peel=document.createElement('div');peel.className='rfPeel';
   el.appendChild(peel);
   var svg=document.createElementNS(NS,'svg');
@@ -10623,7 +10623,7 @@ function xBookHTML(){
   h+='<div class="xSec"><small>探索 · 死亡四图 '+p.death+'/4</small><div class="xDeaths">';
   for(var dn=1;dn<=4;dn++){
     h+='<figure>'+(X.deathArt[dn]
-      ?'<img alt="死亡图：'+deathNames[dn-1]+'" src="'+EMBED_IMG['death'+dn]+'">'
+      ?'<img alt="死亡图：'+deathNames[dn-1]+'" src="'+(EMBED_IMG['death'+dn]||'')+'">'
       :'<div class="unseen">（　）</div>')+
       '<figcaption>'+(X.deathArt[dn]?deathNames[dn-1]:'还没见过')+'</figcaption></figure>';
   }
@@ -11366,5 +11366,787 @@ html.mode-mobile #textWrap.settled.settled .line .ch{animation:none!important;op
 html.mode-mobile #textWrap.settled .ch.shadowed{opacity:.62!important}
 html.mode-mobile #textWrap.settled .ch.gone{opacity:.28!important}
 </style>
+<!-- ===== 欺骗玩法:假指引 =====
+     破绽统一:假指引字太工整(印刷体)、没有呼吸微光、不抖;
+     真指引手写、会抖、有呼吸微光。偶尔真指引也装得工整。
+     信错了,读本记一笔「你信了它」。不删正文,不碰字效。 -->
+<style>
+/* 真指引:手写、微抖、呼吸微光 */
+#guideHint{animation:guideTrueBreath 3.8s ease-in-out infinite alternate}
+@keyframes guideTrueBreath{
+  from{transform:translateX(-50%) rotate(-1.5deg) translateY(0);
+    text-shadow:0 0 5px rgba(232,106,82,.28),0 1px 3px #000,0 2px 14px rgba(0,0,0,.95)}
+  to{transform:translateX(-50%) rotate(-.5deg) translateY(-1.5px);
+    text-shadow:0 0 15px rgba(232,106,82,.62),0 1px 3px #000,0 2px 14px rgba(0,0,0,.95)}}
+/* 假指引:印刷体,太工整,没有呼吸,不抖 */
+#guideHint.deceit-print-guide{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  letter-spacing:.06em;color:#e9e9e4;animation:none;
+  transform:translateX(-50%) rotate(0deg);
+  text-shadow:0 1px 3px #000,0 2px 12px rgba(0,0,0,.9)}
+#guideHint.deceit-print-guide:after{height:1px;
+  background:rgba(220,220,214,.55)}
+.deceit-print{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif!important;
+  letter-spacing:.06em!important;text-shadow:none!important;animation:none!important}
+/* 假继续:和真继续并排,印得太齐 */
+#verbs .deceit-fake-next{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:17px;letter-spacing:.04em;color:#e9e9e4;padding:12px 10px 14px;
+  position:relative;white-space:nowrap;text-shadow:0 1px 3px #000}
+#verbs .deceit-fake-next:after{content:'';position:absolute;left:10%;right:10%;
+  bottom:7px;height:1px;background:rgba(220,220,214,.6)}
+#verbs .deceit-fake-next:hover,#verbs .deceit-fake-next:focus-visible{color:#fff}
+/* 真继续在假继续旁边:手写会抖,呼吸更亮 */
+#verbs #nextBtn.deceit-real-next{animation:nextBreath 3.4s steps(22) infinite alternate,
+  deceitTremble .9s ease-in-out infinite alternate}
+@keyframes deceitTremble{from{transform:rotate(-1.5deg) translateY(0)}
+  to{transform:rotate(-.4deg) translateY(-1px)}}
+/* 偶尔真指引也装得工整:印刷体、无微光,但它是真的 */
+#verbs #nextBtn.deceit-true-print{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif!important;
+  font-size:19px;letter-spacing:.04em;color:#e9e9e4;animation:none!important;
+  text-shadow:0 1px 3px #000!important;transform:none}
+#verbs #nextBtn.deceit-true-print:after{height:1px;animation:none!important;
+  background:rgba(220,220,214,.6)!important}
+/* 叩问里的假答案 / 真提示 */
+#ask .deceit-suggest{display:block;margin:14px auto 2px;padding:8px 14px 10px;
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:15px;letter-spacing:.05em;color:#dcdcd4;
+  border-bottom:1px solid rgba(220,220,214,.5);text-shadow:none}
+#ask .deceit-suggest:hover,#ask .deceit-suggest:focus-visible{color:#fff}
+#ask .deceit-suggest:after{display:none}
+#ask .deceit-true-hint{display:block;margin:14px auto 2px;padding:8px 14px 10px;
+  font-family:var(--hand);font-size:19px;letter-spacing:.14em;color:#f0e2c8;
+  transform:rotate(-1.4deg);
+  text-shadow:0 0 12px rgba(232,106,82,.55),0 1px 3px #000;
+  animation:deceitTremble 1.1s ease-in-out infinite alternate}
+#ask .deceit-true-hint:after{display:none}
+#ask .deceit-wrong-names{margin-top:16px;font-family:var(--hand);
+  font-size:23px;line-height:1.9;letter-spacing:.42em;color:rgba(190,214,235,.9);
+  text-shadow:0 2px 16px rgba(0,0,0,.9)}
+/* 照片背面的假存档章:印刷体,盖得太正 */
+#photo .xBack .deceit-save-stamp{position:absolute;right:9%;bottom:13%;
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:19px;letter-spacing:.34em;color:rgba(163,39,31,.82);
+  border:2px solid rgba(163,39,31,.72);padding:7px 10px 7px 16px;
+  transform:rotate(0deg);text-align:center;line-height:1.5}
+#photo .xBack .deceit-save-stamp small{display:block;margin-top:2px;
+  font-size:10.5px;letter-spacing:.12em;color:rgba(120,60,50,.75)}
+/* 设置里的假开关:印刷体,排得太齐 */
+.sheet label.deceit-setting{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  letter-spacing:.04em;color:#33302a;border-bottom:1px solid rgba(90,74,52,.4)}
+.sheet label.deceit-setting small{display:block;font-size:11px;letter-spacing:.1em;
+  color:#8a7a5c;margin-top:2px}
+/* 封面假今日众声:印刷体小字,真今日众声手写保留在上 */
+#xCover .deceit-fake-daily{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif!important;
+  font-size:13.5px!important;letter-spacing:.05em!important;
+  color:rgba(233,233,228,.6)!important;text-shadow:0 1px 8px rgba(0,0,0,.9)!important;
+  max-width:min(88vw,36em);line-height:1.8;text-align:center}
+#xCover .deceit-fake-daily:hover{color:rgba(255,255,255,.92)!important}
+#bookSheet .deceit-daily-note{margin-top:10px;
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:13.5px;letter-spacing:.06em;color:#7e1f1a;line-height:1.9}
+/* 终局假门:红线太直太齐,牵向画上去的门;真门那边没有红线 */
+#finalScene .deceit-fake-door{position:absolute;left:4.5%;top:22%;z-index:3;
+  width:64px;height:37vh;padding:14px 4px;cursor:pointer;
+  background:linear-gradient(180deg,rgba(20,18,16,.34),rgba(20,18,16,.62));
+  border:1px solid rgba(236,228,212,.44);color:#e9e9e4;
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  letter-spacing:.3em;font-size:15px;text-align:center;
+  transition:opacity 1.6s ease,transform 1.2s ease}
+#finalScene .deceit-fake-door small{display:block;margin-top:10px;
+  font-size:11px;letter-spacing:.14em;color:rgba(233,233,228,.66);line-height:1.8}
+#finalScene .deceit-fake-door:after{content:'';position:absolute;left:50%;top:100%;
+  width:2px;height:36vh;background:rgba(205,58,46,.92);
+  transform:rotate(-39deg);transform-origin:top center;pointer-events:none;
+  transition:opacity .8s ease,transform .8s ease}
+#finalScene .deceit-fake-door:hover,#finalScene .deceit-fake-door:focus-visible{
+  border-color:rgba(255,243,218,.8);color:#fff}
+#finalScene .deceit-fake-door.snapped{opacity:.42;transform:rotate(-1.2deg);cursor:default}
+#finalScene .deceit-fake-door.snapped:after{opacity:.14;transform:rotate(-54deg)}
+#finalScene.chosen .deceit-fake-door{opacity:0;pointer-events:none}
+#lookback .deceit-lb-note{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  letter-spacing:.08em;color:#e9e9e4;font-size:15px}
+#eyes .deceit-eyes-print{display:block;margin-top:14px;
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  letter-spacing:.08em;color:rgba(233,233,228,.82);font-size:15px}
+#toast.deceit-print-toast{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  letter-spacing:.06em;transform:translateX(-50%) rotate(0deg)}
+@media(max-width:640px){
+  #verbs .deceit-fake-next{font-size:15px;padding:12px 5px 14px}
+  #verbs #nextBtn.deceit-true-print{font-size:17px}
+  #finalScene .deceit-fake-door{left:3%;top:19%;width:48px;height:31vh;font-size:13px}
+  #finalScene .deceit-fake-door:after{height:32vh}
+  #photo .xBack .deceit-save-stamp{font-size:16px;right:7%;bottom:15%}
+}
+body.still #guideHint,body.still #verbs #nextBtn.deceit-real-next,
+body.still #ask .deceit-true-hint{animation:none}
+@media(prefers-reduced-motion:reduce){
+  #guideHint,#verbs #nextBtn.deceit-real-next,#ask .deceit-true-hint{animation:none}
+  #finalScene .deceit-fake-door{transition:none}}
+html.mode-mobile #guideHint{animation:none}
+</style>
+<script>
+(function(){
+'use strict';
+/* ================= 欺骗层 =================
+   假继续 / 假安全提示 / 假回望 / 假答案 / 假存档 / 假设置 /
+   假红线 / 假今日众声。破绽:印刷体、无呼吸微光、不抖。
+   真指引手写会抖;偶尔真指引也装得工整。信错记进读本。 */
+var DKEY='zai-deceit-v1';
+function freshD(){return{seen:{},believed:{},resisted:{},log:[],
+  fakeDeathOff:false,pendingFakeSave:null,
+  fakeDailyDate:'',fakeDailyAnsweredDate:''}}
+var D=freshD();
+try{var _draw=localStorage.getItem(DKEY);
+  if(_draw)D=Object.assign(freshD(),JSON.parse(_draw))}catch(e){}
+function saveD(){try{localStorage.setItem(DKEY,JSON.stringify(D))}catch(e){}
+  if(typeof S!=='undefined'&&S)S.deceit=D}
+function ensureD(){if(typeof S!=='undefined'&&S&&S.deceit!==D)S.deceit=D}
+ensureD();
+var LABELS={fakeNext:'假继续',fakeEyes:'假安全提示',fakeLook:'假回望',
+  fakeAnswer:'假答案',fakeSave:'假存档',fakeSetting:'假设置',
+  fakeDoor:'假红线',fakeDaily:'假今日众声',truePrint:'装得工整的真指引'};
+var DETAILS={
+  fakeNext:'两个“继续”里，印得太齐的那个把你带回去了。',
+  fakeEyes:'它说闭眼就安全。闭眼的时候，它走近了。',
+  fakeLook:'它让你回头看看她。她贴到你脸上了。',
+  fakeAnswer:'标准答案说出口，众声齐声念错了你的名字。',
+  fakeSave:'照片背面写着“已存档”。其实没有。',
+  fakeSetting:'“关掉死亡”装作关了。它还在，只是装作关了。',
+  fakeDoor:'红线牵你去的那扇门，是画上去的。真门那边没有红线。',
+  fakeDaily:'封面那句和游戏里对不上。你答了封面那句。',
+  truePrint:'真指引也会装得工整。这一回，它没骗你。'};
+function record(kind,wasBelieved){
+  var bag=wasBelieved?D.believed:D.resisted;
+  bag[kind]=(bag[kind]||0)+1;
+  var found=null;
+  D.log.forEach(function(e){if(e.kind===kind&&e.believed===wasBelieved)found=e});
+  if(found)found.count=(found.count||1)+1;
+  else D.log.push({kind:kind,believed:wasBelieved,count:1,at:Date.now()});
+  saveD();
+}
+function believed(kind){record(kind,true)}
+function resisted(kind){record(kind,false)}
+function calmD(){return !!(S.settings&&S.settings.calmHorror)}
+function deathOnD(){return !(S.settings&&S.settings.deathOff)}
+function sanityD(delta,min){
+  var v=(S.sanity==null?82:S.sanity)+delta;
+  S.sanity=Math.max(min==null?0:min,Math.min(100,v));save();
+}
+function wrongNameD(){
+  var base=((S.form&&S.form.name)||S.wallWords||S.relation||
+    (S.keptChars||[]).join('')||'小听').trim().slice(0,4)||'小听';
+  if(base.indexOf('小听')>=0)return base.replace('听','耳');
+  if(base.length>=2)return base.slice(0,-1)+['耳','门','墙'][base.length%3];
+  return base+'耳';
+}
+function crowdLaugh(){
+  ghost('「你信了它。」','crowd',26,38);
+  try{murmur(-.6,.045,620);murmur(.55,.04,740)}catch(e){}
+}
+function toastPrint(t){
+  toast(t);var el=$('toast');el.classList.add('deceit-print-toast');
+  setTimeout(function(){el.classList.remove('deceit-print-toast')},3400);
+}
+/* ---------- 指引牌:真手写 / 假印刷 ---------- */
+var armed=null;            /* {kind,key,startPos} 假安全/假回望 */
+var fakeNextEl=null,fakeNextKey='',fakeNextStart=-1;
+var truePrintKey='',truePrintStart=-1;
+function showFakeGuide(text){
+  var hint=$('guideHint');if(!hint)return;
+  hint.textContent=text;
+  hint.classList.add('on','deceit-print-guide');
+}
+function hideFakeGuide(){
+  var hint=$('guideHint');if(!hint)return;
+  hint.classList.remove('deceit-print-guide');
+  if(armed)hint.classList.remove('on');
+}
+function disarm(resist){
+  if(!armed)return;
+  var kind=armed.kind,key=armed.key;armed=null;
+  D.seen[key]=1;saveD();hideFakeGuide();
+  if(resist)resisted(kind);
+  eyesHoldStart=0;eyesStage=0;
+}
+
+/* ---------- 假继续:两个继续,一个回退 ---------- */
+function spawnFakeNext(key){
+  if(fakeNextEl)return;
+  var verbs=$('verbs'),next=$('nextBtn');
+  if(!verbs||!next)return;
+  fakeNextKey=key;fakeNextStart=S.pos;
+  var b=document.createElement('button');
+  b.className='deceit-fake-next';b.textContent='继续 →';
+  b.setAttribute('aria-label','继续（印刷体）');
+  b.onclick=function(e){
+    e.stopPropagation();
+    var act=currentNode?currentNode.c:0;
+    var target=Math.max(ACT_START[act]!=null?ACT_START[act]:0,S.pos-1);
+    believed('fakeNext');
+    resolveFakeNext();
+    sanityD(-4);
+    renderNode(target);
+    crowdLaugh();
+    try{needleSound()}catch(err){}
+  };
+  verbs.insertBefore(b,next);
+  next.classList.add('deceit-real-next');
+  fakeNextEl=b;
+  clearTimeout(autoTimer);
+}
+function resolveFakeNext(){
+  if(fakeNextKey){D.seen[fakeNextKey]=1;saveD()}
+  if(fakeNextEl)fakeNextEl.remove();
+  fakeNextEl=null;fakeNextKey='';fakeNextStart=-1;
+  var next=$('nextBtn');if(next)next.classList.remove('deceit-real-next');
+}
+/* ---------- 假安全 / 假回望:指引牌先行,真话在旁边抖 ---------- */
+function armGuide(kind,key){
+  armed={kind:kind,key:key,startPos:S.pos};
+  clearTimeout(autoTimer);
+  if(kind==='fakeEyes'){
+    showFakeGuide('安全提示：闭眼就安全了。按住，不要松手。');
+    ghost('睁着眼。','hand',22,60);
+  }else{
+    showFakeGuide('提示：回头看看她。她就在身后。');
+    ghost('别回头。','hand',22,60);
+  }
+  try{needleSound()}catch(e){}
+}
+/* ---------- 触发表:每幕至多一次,位置确定,不刷屏 ---------- */
+var TRIGGERS=[
+  {kind:'fakeNext',c:0,from:34},{kind:'fakeNext',c:2,from:72},
+  {kind:'fakeNext',c:4,from:110},
+  {kind:'fakeEyes',c:1,from:46},{kind:'fakeEyes',c:3,from:155},
+  {kind:'fakeLook',c:2,from:96},{kind:'fakeLook',c:5,from:84},
+  {kind:'truePrint',c:3,from:84}
+];
+function overlaysBusy(){
+  return askOpen()||voicesOpen()||doorOpen()||
+    !$('lookback').hidden||!$('bookSheet').hidden||!$('setSheet').hidden||
+    !$('prologue').hidden||!$('blankRelation').hidden||!$('photo').hidden;
+}
+function checkTriggers(){
+  ensureD();
+  if($('game').hidden||!$('cover').hidden)return;
+  if(armed||fakeNextEl||truePrintKey)return;
+  if(typing||askPending||overlaysBusy())return;
+  var n=currentNode;
+  if(!n||n.type!=='text'||n.c<0)return;
+  for(var i=0;i<TRIGGERS.length;i++){
+    var t=TRIGGERS[i],key=t.kind+':'+t.c;
+    if(n.c!==t.c||n.from<t.from||D.seen[key])continue;
+    if(t.kind==='fakeNext')spawnFakeNext(key);
+    else if(t.kind==='truePrint'){
+      truePrintKey=key;truePrintStart=S.pos;
+      var next=$('nextBtn');
+      if(next)next.classList.add('deceit-true-print');
+      clearTimeout(autoTimer);
+    }else armGuide(t.kind,key);
+    return;
+  }
+}
+function resolveTruePrint(wasResisted){
+  if(!truePrintKey)return;
+  D.seen[truePrintKey]=1;saveD();
+  truePrintKey='';truePrintStart=-1;
+  var next=$('nextBtn');
+  if(next)next.classList.remove('deceit-true-print');
+  if(wasResisted)resisted('truePrint');
+}
+/* 真推进 = 没信它(假继续/假指引);真指引装工整时推进 = 判断对了 */
+var _advance=advance;
+advance=function(){
+  var before=S.pos,wasTyping=typing;
+  var r=_advance.apply(this,arguments);
+  if(!wasTyping&&S.pos>before)noteRealAdvance();
+  return r;
+};
+function noteRealAdvance(){
+  if(fakeNextEl){resisted('fakeNext');resolveFakeNext()}
+  if(armed&&!eyesHeld)disarm(true);
+  if(truePrintKey)resolveTruePrint(true);
+}
+var _renderNode=renderNode;
+renderNode=function(idx,instant){
+  var r=_renderNode.apply(this,arguments);
+  ensureD();
+  /* 预切幕的延迟渲染:位置真变了才算没信 */
+  if(fakeNextEl&&S.pos>fakeNextStart){resisted('fakeNext');resolveFakeNext()}
+  if(armed&&!eyesHeld&&S.pos>armed.startPos)disarm(true);
+  if(truePrintKey&&S.pos>truePrintStart)resolveTruePrint(true);
+  setTimeout(checkTriggers,650);
+  return r;
+};
+/* ---------- 假安全:闭眼时它走近,睁眼才停 ---------- */
+var eyesHoldStart=0,eyesStage=0;
+function eyesTick(){
+  if(!armed||armed.kind!=='fakeEyes')return;
+  if(!eyesHeld){
+    if(eyesStage>=3){
+      /* 信了一半,睁眼逃掉 */
+      sanityD(-6);
+      ghost('你睁眼了。它停住了。','hand',30,40);
+      try{breathSound()}catch(e){}
+      disarm(false);
+    }
+    eyesHoldStart=0;eyesStage=0;
+    return;
+  }
+  var now=Date.now();
+  if(!eyesHoldStart){eyesHoldStart=now;eyesStage=1;hideFakeGuide()}
+  var held=now-eyesHoldStart;
+  var limit=calmD()?6500:4200;
+  if(held>1400&&eyesStage<2){
+    eyesStage=2;
+    var et=$('eyesText');
+    if(et&&!et.querySelector('.deceit-eyes-print')){
+      var sp=document.createElement('span');
+      sp.className='deceit-eyes-print';
+      sp.textContent='安全。不要睁眼。';
+      et.appendChild(sp);
+    }
+  }
+  if(held>2600&&eyesStage<3){
+    eyesStage=3;
+    believed('fakeEyes');
+    try{footstepSound(0,'wood',1);breathSound()}catch(e){}
+    var et2=$('eyesText');
+    if(et2){
+      var sp2=document.createElement('span');
+      sp2.className='deceit-eyes-print';
+      sp2.textContent='脚步近了。';
+      et2.appendChild(sp2);
+    }
+  }
+  if(held>=limit){
+    var wasDeath=deathOnD();
+    disarm(false);
+    eyesUp();
+    if(wasDeath){
+      setTimeout(function(){
+        if(window.__horrorDie)
+          window.__horrorDie('chase','闭眼的时候，它走近了。你信了它。');
+      },420);
+    }else{
+      ghost('它停在你面前。死亡关着，它抓不住你。','hand',30,36);
+      sanityD(-8,8);
+    }
+  }
+}
+/* ---------- 假回望:回头,贴脸 ---------- */
+var _openLookback=openLookback;
+openLookback=function(){
+  var trapped=!!(armed&&armed.kind==='fakeLook'&&$('game').hidden===false);
+  var r=_openLookback.apply(this,arguments);
+  if(!trapped)return r;
+  believed('fakeLook');
+  disarm(false);
+  sanityD(-6,8);
+  var behind=$('lookback').querySelector('.behind');
+  if(behind&&!behind.querySelector('.deceit-lb-note')){
+    var p=document.createElement('p');
+    p.className='deceit-lb-note';p.textContent='她就在身后。';
+    var btn=$('lookClose');
+    if(btn)behind.insertBefore(p,btn);else behind.appendChild(p);
+  }
+  var img=$('lookback').querySelector('.lbFrame img');
+  if(img&&!S.settings.still){
+    img.style.transition='transform 1.1s ease';
+    img.style.transform='scale(1.5) translateX(0)';
+  }
+  try{breathSound();buzz([30,50,30])}catch(e){}
+  setTimeout(function(){
+    if($('lookback').hidden){
+      ghost('你转回来了。脸侧还有呼吸。','hand',30,36);
+      return;
+    }
+    if(deathOnD()){
+      if(window.__horrorDie)
+        window.__horrorDie('lookback','你回头了。它贴到你脸上了。');
+    }else{
+      $('lookback').hidden=true;
+      ghost('它贴到你脸上了。死亡关着，它抓不住你。','hand',30,32);
+    }
+  },1250);
+  return r;
+};
+/* ---------- 假答案:标准答案填了,众声念错名 ---------- */
+var askDeceit=null;   /* {key,act,suggestion} */
+var SUGGEST={1:'都挺好的。',2:'没什么，都正常。',4:'以后会好的。',5:'我很好，不用担心。'};
+var _openAsk=openAsk;
+openAsk=function(key){
+  var r=_openAsk.apply(this,arguments);
+  try{decorateAsk(key)}catch(e){}
+  return r;
+};
+function decorateAsk(key){
+  askDeceit=null;
+  var def=ASKS[key];if(!def)return;
+  var act=+key.split(':')[0];
+  var el=$('ask'),ops=el.querySelector('.ops'),inp=el.querySelector('.free input');
+  if(!ops||!inp)return;
+  if(act===0&&!D.seen['trueHint:0']){
+    /* 先教破绽:真提示手写会抖;露两次就退场,不刷屏 */
+    D.trueHintShows=(D.trueHintShows||0)+1;
+    if(D.trueHintShows>=2)D.seen['trueHint:0']=1;
+    saveD();
+    var hint=document.createElement('button');
+    hint.className='deceit-true-hint';
+    hint.textContent='不知道，也可以说不知道。';
+    hint.onclick=function(){
+      D.seen['trueHint:0']=1;saveD();
+      inp.value='我不知道';inp.focus();
+    };
+    el.insertBefore(hint,ops);
+    return;
+  }
+  if(!SUGGEST[act]||D.seen['fakeAnswer:'+act])return;
+  if(def.meal||def.happy)return;
+  if(/妈妈|母亲|小听|工作人员/.test(def.who||''))return;
+  var suggestion=SUGGEST[act];
+  askDeceit={key:key,act:act,suggestion:suggestion,done:false};
+  var b=document.createElement('button');
+  b.className='deceit-suggest';
+  b.textContent='标准答案：'+suggestion;
+  b.setAttribute('aria-label','标准答案（印刷体）：'+suggestion);
+  b.onclick=function(){inp.value=suggestion;inp.focus()};
+  el.insertBefore(b,ops);
+}
+function settleAsk(submitted){
+  if(!askDeceit||askDeceit.done)return;
+  var ad=askDeceit;ad.done=true;askDeceit=null;
+  D.seen['fakeAnswer:'+ad.act]=1;saveD();
+  if(submitted!==ad.suggestion){resisted('fakeAnswer');return}
+  believed('fakeAnswer');
+  sanityD(-6,8);
+  setTimeout(function(){
+    var el=$('ask');if(el.hidden)return;
+    var echoed=el.querySelector('.echoed');
+    if(!echoed||echoed.textContent.indexOf(ad.suggestion)<0)return;
+    if(el.querySelector('.deceit-wrong-names'))return;
+    var name=wrongNameD();
+    var div=document.createElement('div');
+    div.className='deceit-wrong-names';
+    div.innerHTML='「'+name+'。」<br>「'+name+'。」<br>「'+name+'。」';
+    var go=el.querySelector('.goBtn');
+    if(go)el.insertBefore(div,go);else el.appendChild(div);
+    ghost('「'+name+'。」','crowd',24,40);
+    /* 名字只以文字齐现,不出声喊它 */
+    try{murmur(-.7,.04,560);murmur(.7,.04,660)}catch(e){}
+  },420);
+}
+document.addEventListener('click',function(e){
+  if(!askDeceit||$('ask').hidden)return;
+  var btn=e.target.closest?e.target.closest('#ask button'):null;
+  if(!btn||btn.classList.contains('deceit-suggest')||
+     btn.classList.contains('goBtn'))return;
+  var inp=$('ask').querySelector('.free input');
+  if(btn.textContent==='说出口')settleAsk(inp?inp.value.trim():'');
+  else if(btn.classList.contains('silence'))settleAsk(null);
+  else settleAsk(btn.textContent.trim());
+},true);
+document.addEventListener('keydown',function(e){
+  if(!askDeceit||$('ask').hidden||e.key!=='Enter')return;
+  var inp=$('ask').querySelector('.free input');
+  if(e.target===inp)settleAsk(inp.value.trim());
+},true);
+/* ---------- 假存档:背面盖章「已存档」,其实没存 ---------- */
+function photoCheckpointPos(){
+  try{
+    var raw=localStorage.getItem(SAVE_KEY+'-photo');
+    if(!raw)return -1;
+    var d=JSON.parse(raw);
+    return d&&typeof d.pos==='number'?d.pos:-1;
+  }catch(e){return -1}
+}
+function evaluateFakeSave(onDeath){
+  if(!D.pendingFakeSave)return;
+  if(photoCheckpointPos()>=D.pendingFakeSave.pos){
+    D.pendingFakeSave=null;saveD();return;
+  }
+  if(onDeath){
+    believed('fakeSave');
+    D.pendingFakeSave=null;saveD();
+  }
+}
+var _showPhoto=showPhoto;
+showPhoto=function(variant){
+  var r=_showPhoto.apply(this,arguments);
+  try{decoratePhoto(variant||1)}catch(e){}
+  return r;
+};
+function decoratePhoto(variant){
+  var ph=$('photo');if(!ph)return;
+  var back=ph.querySelector('.xBack'),flip=ph.querySelector('.xFlipBtn');
+  if(back&&variant>=2&&photoCheckpointPos()<S.pos&&
+     !back.querySelector('.deceit-save-stamp')){
+    var stamp=document.createElement('div');
+    stamp.className='deceit-save-stamp';
+    stamp.dataset.variant=String(variant);
+    stamp.innerHTML='已存档<small>进度已保存 · 可放心继续</small>';
+    back.appendChild(stamp);
+  }
+  if(flip&&!flip.dataset.deceitBound){
+    flip.dataset.deceitBound='1';
+    flip.addEventListener('click',function(){
+      setTimeout(function(){
+        var bk=ph.querySelector('.xBack');
+        var st=bk?bk.querySelector('.deceit-save-stamp'):null;
+        if(bk&&bk.classList.contains('on')&&st){
+          D.pendingFakeSave={pos:S.pos,at:Date.now(),
+            variant:+st.dataset.variant||2};
+          saveD();
+        }
+      },0);
+    });
+  }
+  var saveBtn=$('photoSaveBtn');
+  if(saveBtn&&!saveBtn.dataset.deceitBound){
+    saveBtn.dataset.deceitBound='1';
+    saveBtn.addEventListener('click',function(){
+      setTimeout(function(){
+        if(D.pendingFakeSave&&photoCheckpointPos()>=D.pendingFakeSave.pos){
+          resisted('fakeSave');
+          D.pendingFakeSave=null;saveD();
+        }
+      },0);
+    });
+  }
+}
+/* ---------- 假设置:「关掉死亡」装作关了,真开关还在旁边 ---------- */
+var _openSettings=openSettings;
+openSettings=function(){
+  var r=_openSettings.apply(this,arguments);
+  try{decorateSettings()}catch(e){}
+  return r;
+};
+function decorateSettings(){
+  var el=$('setSheet');
+  if(!el||$('setDeathOffFake'))return;
+  var anchor=$('setDeathOff')?$('setDeathOff').closest('label'):
+    ($('setFlash')?$('setFlash').closest('label'):null);
+  if(!anchor)return;
+  var lab=document.createElement('label');
+  lab.className='deceit-setting';
+  lab.innerHTML='<span>关掉死亡<small>系统提示 · 推荐</small></span>'+
+    '<input type="checkbox" id="setDeathOffFake" aria-label="关掉死亡（印刷体）">';
+  anchor.after(lab);
+  var box=$('setDeathOffFake');
+  box.checked=!!D.fakeDeathOff;
+  box.addEventListener('change',function(){
+    D.fakeDeathOff=box.checked;saveD();
+    /* 只装作关了:S.settings.deathOff 不动,它还在 */
+    toastPrint(box.checked?'死亡已关闭。':'死亡已恢复。');
+    if(box.checked&&!S.settings.deathOff)believed('fakeSetting');
+  });
+  var wipe=$('wipeBtn');
+  if(wipe&&!wipe.dataset.deceitBound){
+    wipe.dataset.deceitBound='1';
+    wipe.addEventListener('click',function(){
+      D=freshD();armed=null;askDeceit=null;pendingFakeDaily=null;
+      saveD();paintFakeDaily();
+    });
+  }
+}
+/* ---------- 读本记一笔:你信了它 / 你没信它 ---------- */
+var _bookEntries=bookEntries;
+bookEntries=function(){
+  var out=_bookEntries.apply(this,arguments);
+  if(D.log.length){
+    var lines=D.log.map(function(e){
+      var head=(e.believed?'你信了它':'你没信它')+
+        (e.count>1?'（'+e.count+'次）':'')+'。';
+      var detail=e.believed?DETAILS[e.kind]:
+        (e.kind==='truePrint'?DETAILS.truePrint:
+         '字太工整，没有呼吸。你没照做。');
+      return head+'——'+LABELS[e.kind]+'，'+detail;
+    });
+    out.push({label:'指引',text:lines.join('\n')+
+      '\n手写的指引会抖，有呼吸。印得太齐的，未必是真的。'});
+  }
+  return out;
+};
+/* ---------- 假今日众声:封面那句和游戏里对不上 ---------- */
+var pendingFakeDaily=null,showFakeDailyNote=false;
+var FAKE_DAILY=['你今天，数过门了吗？','关系一栏，你填好了吗？',
+  '你回头的时候，看见谁了？','你闭眼的时候，听见谁了？',
+  '照片背面，你存档了吗？','红线那头，你去过了吗？',
+  '你名字，他们念对了吗？','你今天，信了哪一句？'];
+function todayStr(){
+  var d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+
+    String(d.getDate()).padStart(2,'0');
+}
+function dayOfYear(){
+  var d=new Date();
+  return Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);
+}
+var fakeDailyBtn=document.createElement('button');
+fakeDailyBtn.className='deceit-fake-daily';
+fakeDailyBtn.hidden=true;
+(function(){
+  var cover=$('xCover');
+  if(cover)cover.appendChild(fakeDailyBtn);
+})();
+fakeDailyBtn.onclick=function(){
+  pendingFakeDaily={date:todayStr(),q:fakeDailyBtn.dataset.q||''};
+  try{audioInit()}catch(e){}
+  openBook(false);
+  setTimeout(function(){
+    var sec=document.querySelector('#bookSheet .xDailySec');
+    if(sec)sec.scrollIntoView({behavior:'smooth',block:'center'});
+  },350);
+};
+function paintFakeDaily(){
+  var cover=$('xCover');
+  if(!cover||!cover.contains(fakeDailyBtn)){
+    if(cover)cover.appendChild(fakeDailyBtn);else return;
+  }
+  if($('cover').hidden){fakeDailyBtn.hidden=true;return}
+  var realBtn=null;
+  cover.querySelectorAll('button').forEach(function(b){
+    if(b!==fakeDailyBtn&&!realBtn)realBtn=b;
+  });
+  var realText=realBtn?realBtn.textContent:'';
+  var answered=realText.indexOf('答过了')>=0;
+  var show=!answered&&D.fakeDailyAnsweredDate!==todayStr()&&
+    (dayOfYear()%2===0||(S.opens||0)>=2);
+  fakeDailyBtn.hidden=!show;
+  if(!show)return;
+  var q=FAKE_DAILY[dayOfYear()%FAKE_DAILY.length];
+  if(realText.indexOf(q)>=0)
+    q=FAKE_DAILY[(dayOfYear()+1)%FAKE_DAILY.length];
+  fakeDailyBtn.dataset.q=q;
+  fakeDailyBtn.textContent='今日众声（更正）：「'+q+'」';
+  fakeDailyBtn.setAttribute('aria-label','今日众声更正（印刷体）：'+q);
+}
+var _openBook=openBook;
+openBook=function(isEnd){
+  var r=_openBook.apply(this,arguments);
+  try{decorateBook()}catch(e){}
+  return r;
+};
+function decorateBook(){
+  var sec=document.querySelector('#bookSheet .xDailySec');
+  if(sec&&showFakeDailyNote&&!sec.querySelector('.deceit-daily-note')){
+    var note=document.createElement('div');
+    note.className='deceit-daily-note';
+    note.textContent='封面那句，不是它问的。你信了它。'+
+      '众声齐声念：「'+wrongNameD()+'。」';
+    sec.appendChild(note);
+  }
+  if(!pendingFakeDaily)return;
+  var send=$('xDailySend'),sil=$('xDailySilence'),inp=$('xDailyInput');
+  if(send&&!send.dataset.deceitBound){
+    send.dataset.deceitBound='1';
+    send.addEventListener('click',function(){
+      if(!pendingFakeDaily||!inp||!inp.value.trim())return;
+      believed('fakeDaily');
+      D.fakeDailyAnsweredDate=todayStr();saveD();
+      pendingFakeDaily=null;showFakeDailyNote=true;
+      setTimeout(function(){decorateBook();toastPrint('封面那句，不是它问的。')},250);
+    },true);
+  }
+  if(sil&&!sil.dataset.deceitBound){
+    sil.dataset.deceitBound='1';
+    sil.addEventListener('click',function(){
+      if(!pendingFakeDaily)return;
+      resisted('fakeDaily');pendingFakeDaily=null;
+    },true);
+  }
+}
+/* ---------- 假红线:牵向画上去的门 ---------- */
+var fakeDoorBtn=null;
+var _openFinal=openFinal;
+openFinal=function(){
+  var r=_openFinal.apply(this,arguments);
+  try{decorateFinal()}catch(e){}
+  return r;
+};
+function decorateFinal(){
+  var el=$('finalScene');if(!el)return;
+  var old=el.querySelector('.deceit-fake-door');
+  if(old)old.remove();
+  var b=document.createElement('button');
+  b.className='deceit-fake-door';
+  b.innerHTML='<span>出口</span><small>红线牵着</small>';
+  b.setAttribute('aria-label','出口，红线牵着（印刷体）');
+  b.onclick=function(e){
+    e.stopPropagation();
+    if(b.classList.contains('snapped'))return;
+    b.classList.add('snapped');
+    b.querySelector('span').textContent='画上去的';
+    believed('fakeDoor');
+    D.seen['fakeDoor:6']=1;saveD();
+    sanityD(-10,8);
+    try{needleSound();murmur(-.6,.04,600)}catch(err){}
+    finalSay('那扇门是画上去的。红线牵你来的。');
+    ghost('「你信了它。」','crowd',24,36);
+  };
+  el.appendChild(b);
+  fakeDoorBtn=b;
+}
+document.addEventListener('click',function(e){
+  if(!fakeDoorBtn||$('finalScene').hidden)return;
+  var choice=e.target.closest?e.target.closest('#finalScene .finalChoices button'):null;
+  if(!choice)return;
+  if(!fakeDoorBtn.classList.contains('snapped')&&!D.seen['fakeDoor:6']){
+    resisted('fakeDoor');
+    D.seen['fakeDoor:6']=1;saveD();
+  }
+},true);
+/* ---------- 死亡:假存档在死时揭晓;死因可定制 ---------- */
+if(window.__horrorDie){
+  var _die=window.__horrorDie;
+  window.__horrorDie=function(cause,customText){
+    evaluateFakeSave(true);
+    var r=_die(cause);
+    if(r&&customText){
+      var ce=$('deathCause');
+      if(ce)ce.textContent=customText+'　第 '+S.deaths+' 次。墙又近了一分。';
+    }
+    return r;
+  };
+}
+/* ---------- 巡检:指引不被自动流冲走,封面假众声,读本关闭 ---------- */
+setInterval(function(){
+  ensureD();
+  paintFakeDaily();
+  if(pendingFakeDaily&&$('bookSheet').hidden){
+    resisted('fakeDaily');pendingFakeDaily=null;
+  }
+  if(showFakeDailyNote&&$('bookSheet').hidden)showFakeDailyNote=false;
+  if(askDeceit&&$('ask').hidden)askDeceit=null;
+  if($('game').hidden||!$('cover').hidden)return;
+  if(armed||fakeNextEl||truePrintKey)clearTimeout(autoTimer);
+  if(armed&&!eyesHeld&&$('lookback').hidden&&!overlaysBusy()){
+    showFakeGuide(armed.kind==='fakeEyes'?
+      '安全提示：闭眼就安全了。按住，不要松手。':
+      '提示：回头看看她。她就在身后。');
+  }
+  eyesTick();
+  checkTriggers();
+},300);
+paintFakeDaily();
+setTimeout(checkTriggers,800);
+/* 测试钩子:不出现在界面上 */
+window.__deceitDebug={
+  state:function(){return{deceit:D,armed:armed,
+    fakeNext:!!fakeNextEl,truePrint:!!truePrintKey,
+    fakeDailyVisible:!fakeDailyBtn.hidden}},
+  trigger:function(kind){
+    if(kind==='fakeNext')spawnFakeNext('fakeNext:debug');
+    else if(kind==='fakeEyes'||kind==='fakeLook')
+      armGuide(kind,kind+':debug');
+    else if(kind==='truePrint'){
+      truePrintKey='truePrint:debug';truePrintStart=S.pos;
+      var n=$('nextBtn');if(n)n.classList.add('deceit-true-print');
+    }
+    return kind;
+  },
+  reset:function(){D=freshD();saveD();paintFakeDaily();return true}
+};
+})();
+</script>
 </body>
 </html>
