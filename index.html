@@ -15997,449 +15997,566 @@ setInterval(function(){if(GB.active)renderActs()},4000);
 })();
 
 
-/* ===== 联机v5 第一幕胡同:场景行动(2026-12-26 美术通过批准继续) =====
-   不是翻页:同一胡同正反面,人影移动两头走近相遇;文本长在环境里靠动作触发。
-   小耳:走近/擦照片/反义翻面/选择沉默/回望。 小听:真针缝/缺口选字/改字/捡删字/假指引。 */
+/* ===== 联机第一幕重构(2026-12-26 张听听批准,按梁祎单人实机对照) =====
+   单人47合并页/90节点(ACTS[0]) -> 八节拍。文字置中定景慢推,上下工具边缘化。
+   双门槛替代五布尔:两边都读到位 + 本节拍共同动作完成,才进下一节拍。
+   共用渲染组件,状态分离:各读各的速度,页码只报位置不强拉对方。
+   母亲开场各答各的:答案只留本机,同步只发"答完了",沉默与回答不区分公开。
+   改字真因果:走快些->走慢些,间距/显字节奏/脚步间隔/人影距离一起变。
+   行走只在叙事需要时出现(秋天胡同/反复路过门),不是全程走路游戏。
+   P0保留:旧gbLoop停、合成音静默、针声按针去重、输入模式互斥、静音全停。 */
 (function(){
-var V={x:0.08,peerX:0.92,target:null,peerAt:0,sanity:100,met:false,sewn:false,
- gap:'',choice:'',wipe:0,antonym:'快',look:false,edit:null,dropped:'',bag:[],
- fake:'',believed:null,echo:'',sewing:false,wiping:false,voices:0,lastMove:0,started:false,
- sewProg:0,menu:'',hintAt:0,lastStep:0,sewnAck:false,barSig:'',wordsSig:'',
- mode:'walking',peerLook:false,node:0,beat:0,wipeGrid:{},stitchHeard:0,seq:0,seen:{}};
+var PAGES=[[0,0],[1,1],[2,2],[3,3],
+ [4,4],[5,5],[6,10],[11,11],[12,13],[14,14],[15,16],[17,17],
+ [18,19],[20,21],[22,24],[25,25],[26,26],[27,27],[28,28],
+ [29,31],[32,34],[35,35],[36,36],[37,39],
+ [40,40],[41,41],[42,44],[45,46],[47,47],[48,49],[50,52],[53,54],[55,56],[57,58],
+ [59,61],[62,62],[63,63],[64,65],[66,67],[68,69],
+ [70,71],[72,74],[75,77],[78,79],
+ [80,82],[83,85],[86,89]];
+var BEATS=[
+ {name:'青年预期',from:0,to:3,xt:[0],act:'mother'},
+ {name:'秋天 · 烤红薯',from:4,to:11,xt:[1,30],act:'edit',walk:true},
+ {name:'自由与母亲',from:12,to:18,xt:[2,3],act:'silence'},
+ {name:'出走',from:19,to:23,xt:[4,5],act:'sew'},
+ {name:'相机与门',from:24,to:33,xt:[23,24],act:'wipe'},
+ {name:'母亲叩问',from:34,to:39,xt:[6,7],act:'mother'},
+ {name:'反复路过门',from:40,to:43,xt:[25],act:'lookSew',walk:true},
+ {name:'昏暗房间',from:44,to:46,xt:[44],act:'confirm'}];
+window.__v5Pages=PAGES;window.__v5Beats=BEATS;
+function beatOfPage(p){for(var i=0;i<BEATS.length;i++)if(p>=BEATS[i].from&&p<=BEATS[i].to)return i;return 7}
+var V={started:false,page:0,beat:0,peerPage:0,peerAt:0,mode:'waiting',
+ reveal:0,revealDone:false,pageAt:0,gestured:false,
+ myReady:{},peerReady:{},parts:{},peerParts:{},
+ mother:{},motherPeer:{},editSlow:false,gapPx:128,stepMs:460,letterEm:.02,
+ dropped:'',bag:[],wipe:0,wipeGrid:{},sewProg:0,stitchHeard:0,
+ look:false,peerLook:false,confirmMine:false,confirmPeer:false,
+ seq:0,seen:{},hintAt:0,walkUntil:0,lastStep:0,barSig:'',textSig:''};
 window.__v5=V;
 window.__activeMode=window.__activeMode||'solo';
 window.__v5AudioLog=[];window.__v5Legacy={gbLoopSteps:0};
 var css=document.createElement('style');css.textContent=[
-'#v5{position:absolute;inset:0;z-index:4;display:none;overflow:hidden;touch-action:none}',
+'#v5{position:absolute;inset:0;z-index:4;display:none;overflow:hidden;box-sizing:border-box}',
 '#v5.on{display:block}',
-'#v5Bg{position:absolute;inset:-4%;background-size:cover;background-position:center;transition:transform .6s ease}',
-'#v5Shade{position:absolute;inset:0;background:radial-gradient(90% 75% at 50% 42%,transparent 40%,rgba(2,3,8,.72));pointer-events:none}',
-'#v5Cv{position:absolute;inset:0;width:100%;height:100%}',
-'#v5Words{position:absolute;inset:0;pointer-events:none}',
-'.v5w{position:absolute;width:min(calc(100vw - 48px),360px);max-width:calc(100vw - 48px);box-sizing:border-box;text-align:left;color:#ece4d4;text-shadow:0 1px 14px #000,0 0 22px rgba(0,0,0,.8);line-height:1.9;opacity:0;transition:opacity 1s ease;font-size:clamp(16px,4.4vw,19px)}',
-'.v5w.on{opacity:1}.v5w .c{opacity:0;transition:opacity .5s ease}.v5w.on .c{opacity:1}',
-'.v5warm{font-family:var(--hand);color:#ffd98a;font-size:clamp(20px,5.6vw,28px);letter-spacing:.2em;animation:v5hop 1.6s ease-in-out infinite}',
-'@keyframes v5hop{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-6px) rotate(1deg)}}',
-'.v5voice{font-family:var(--hand);color:#cfd8e8;font-size:clamp(16px,4.4vw,21px);letter-spacing:.16em}',
-'.v5echo{color:rgba(255,122,92,.85);transform:translate(3px,2px)}',
-'#v5Bar{position:absolute;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:7;display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:center;padding:0 6vw}',
-'#v5Bar button{background:none;border:0;color:#ece4d4;font-family:"Noto Serif SC",serif;font-size:clamp(17px,4.8vw,21px);letter-spacing:.14em;cursor:pointer;text-shadow:0 1px 12px #000;padding:10px 6px;min-height:44px;min-width:44px}',
+'#v5Bg{position:absolute;inset:-3%;background-size:cover;background-position:center;transition:transform 18s linear,opacity 1.2s ease;transform:scale(1.02)}',
+'#v5Bg.push{transform:scale(1.09)}',
+'#v5Shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(52% 46% at 82% 30%,rgba(255,190,90,.20),transparent 62%),linear-gradient(100deg,rgba(38,52,48,.42),transparent 46%,rgba(10,14,12,.30)),radial-gradient(90% 78% at 50% 44%,transparent 38%,rgba(2,4,6,.74))}',
+'.v5Perf{position:absolute;top:0;bottom:0;width:22px;pointer-events:none;opacity:.55;background-image:radial-gradient(circle at 50% 50%,rgba(236,228,212,.5) 3.2px,transparent 4px);background-size:22px 34px;background-repeat:repeat-y}',
+'#v5PerfL{left:4px}#v5PerfR{right:4px}',
+'#v5Thread{position:absolute;left:6%;right:6%;top:71%;height:1px;background:linear-gradient(90deg,transparent,rgba(194,42,30,.55),transparent);pointer-events:none}',
+'#v5Top{position:absolute;top:0;left:0;right:0;z-index:7;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) 34px 6px;box-sizing:border-box;color:rgba(236,228,212,.82);font-family:var(--hand);letter-spacing:.22em;font-size:15px;text-shadow:0 1px 10px #000;pointer-events:none}',
+'#v5Stage{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:64px 0 132px;box-sizing:border-box}',
+'#v5Text{width:min(544px,calc(100vw - 67px));max-width:calc(100vw - 67px);max-height:100%;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;color:#ece4d4;text-shadow:0 1px 3px rgba(0,0,0,.9),0 2px 18px rgba(0,0,0,.75);scrollbar-width:none}',
+'#v5Text::-webkit-scrollbar{display:none}',
+'#v5Text p{margin:0 0 .95em;font-size:clamp(17px,2.2vw,20px);line-height:2.08;letter-spacing:var(--v5ls,.045em);overflow-wrap:anywhere}',
+'#v5Text p:last-child{margin-bottom:0}',
+'#v5Text p.dlg{text-align:center}',
+'#v5Text p.chapter{text-align:center;font-size:clamp(30px,6vw,52px);letter-spacing:.3em;line-height:1.6}',
+'#v5Text p.impact{text-align:center;font-size:clamp(26px,5vw,44px);letter-spacing:.2em;line-height:1.7}',
+'#v5Text p.sep{text-align:center;letter-spacing:1em;opacity:.65}',
+'#v5Text p.mom{color:#eec26a;font-weight:600}',
+'#v5Text p.xt{margin-top:1.6em;padding-top:1em;border-top:1px solid rgba(194,42,30,.35);font-size:clamp(15px,2vw,17.5px);line-height:1.95;color:rgba(226,232,238,.86)}',
+'#v5Text p.xt .xtTag{display:block;font-family:var(--hand);letter-spacing:.3em;font-size:13.5px;color:rgba(240,217,168,.8);margin-bottom:.5em}',
+'#v5Text .c{opacity:0;transition:opacity .45s ease}',
+'#v5Text .c.on{opacity:1}',
+'#v5Text .c.edited{color:#ff8a70;text-decoration:underline;text-decoration-color:rgba(194,42,30,.9);text-underline-offset:5px}',
+'#v5Walk{position:absolute;left:50%;transform:translateX(-50%);bottom:118px;z-index:6;width:min(544px,calc(100vw - 67px));height:74px;pointer-events:none;display:none}',
+'#v5Walk.on{display:block}',
+'#v5Walk .fig{position:absolute;bottom:8px;width:2px;height:52px;background:repeating-linear-gradient(180deg,rgba(194,42,30,.95) 0 7px,rgba(194,42,30,.35) 7px 12px);transition:left 1.2s ease}',
+'#v5Walk .fig:before{content:"";position:absolute;left:50%;top:-17px;width:15px;height:15px;border:1.6px solid rgba(194,42,30,.9);border-radius:50%;transform:translateX(-50%)}',
+'#v5Walk .fig span{position:absolute;left:50%;top:56px;transform:translateX(-50%);font-family:var(--hand);font-size:13px;letter-spacing:.2em;color:rgba(236,228,212,.85);white-space:nowrap;text-shadow:0 1px 8px #000}',
+'#v5Bottom{position:absolute;left:0;right:0;bottom:0;z-index:7;padding:6px 34px calc(12px + env(safe-area-inset-bottom,0px));box-sizing:border-box}',
+'#v5Hint{text-align:center;font-family:var(--hand);color:#f0d9a8;font-size:clamp(16px,4.4vw,20px);letter-spacing:.12em;text-shadow:0 1px 12px #000;min-height:1.7em;padding:0 4vw}',
+'#v5Bar{display:flex;flex-wrap:wrap;gap:4px 20px;justify-content:center;align-items:center}',
+'#v5Bar button{background:none;border:0;color:#ece4d4;font-family:"Noto Serif SC",serif;font-size:clamp(16px,4.4vw,19px);letter-spacing:.14em;cursor:pointer;text-shadow:0 1px 12px #000;padding:10px 6px;min-height:44px;min-width:44px}',
 '#v5Bar button.hot{color:#ffd98a;text-decoration:underline;text-decoration-color:#c22a1e;text-underline-offset:7px}',
-'#v5Bar button:disabled{opacity:.32}',
-'#v5Hint{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:7;text-align:center;font-family:var(--hand);color:#f0d9a8;font-size:clamp(17px,4.8vw,21px);letter-spacing:.12em;text-shadow:0 1px 12px #000;pointer-events:none;padding:0 6vw}',
-'#v5Sew{position:absolute;inset:0;z-index:9;display:none;background:rgba(4,8,20,.55)}#v5Sew.on{display:block}',
+'#v5Bar button:disabled{opacity:.34;cursor:default}',
+'#v5Next{position:absolute;right:34px;bottom:calc(52px + env(safe-area-inset-bottom,0px));z-index:8;background:none;border:0;color:#ece4d4;font-family:var(--hand);font-size:clamp(24px,6vw,32px);letter-spacing:.34em;cursor:pointer;text-shadow:0 1px 14px #000;padding:10px 4px;min-height:48px}',
+'#v5Next:after{content:"";display:block;height:3px;background:rgba(194,42,30,.92);border-radius:3px;transform:rotate(-.8deg)}',
+'#v5Next:disabled{opacity:.36;cursor:default}',
+'#v5Mother{position:absolute;inset:0;z-index:10;display:none;align-items:center;justify-content:center;background:rgba(3,5,10,.66);padding:24px 34px;box-sizing:border-box}',
+'#v5Mother.on{display:flex}',
+'#v5Mother .card{width:min(544px,calc(100vw - 67px));max-height:86vh;overflow-y:auto;box-sizing:border-box;text-align:center;color:#ece4d4}',
+'#v5Mother .who{font-family:var(--hand);letter-spacing:.34em;color:rgba(238,194,106,.9);margin-bottom:18px;text-shadow:0 1px 10px #000}',
+'#v5Mother .q{font-size:clamp(21px,5.4vw,28px);line-height:1.85;letter-spacing:.08em;color:#eec26a;font-weight:600;text-shadow:0 1px 16px #000;margin-bottom:26px;overflow-wrap:anywhere}',
+'#v5Mother .opts{display:flex;flex-direction:column;gap:8px;align-items:center}',
+'#v5Mother button{background:none;border:0;color:#ece4d4;font-family:var(--hand);font-size:clamp(19px,5vw,23px);letter-spacing:.18em;cursor:pointer;padding:10px 14px;min-height:46px;text-shadow:0 1px 12px #000}',
+'#v5Mother button:hover{color:#ffd98a}',
+'#v5Mother .free{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:16px;flex-wrap:wrap}',
+'#v5Mother input{background:none;border:0;border-bottom:1.6px solid rgba(236,228,212,.45);color:#f0d9a8;font-family:var(--hand);font-size:20px;letter-spacing:.1em;text-align:center;width:min(15em,72vw);padding:8px 4px;outline:none}',
+'#v5Mother .priv{margin-top:20px;font-size:14px;letter-spacing:.18em;color:rgba(236,228,212,.66);line-height:1.9}',
+'#v5Sew{position:absolute;inset:0;z-index:9;display:none;background:rgba(4,8,18,.55)}#v5Sew.on{display:block}',
 '#v5SewCv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}',
-'#v5Fake{position:absolute;z-index:8;top:11vh;left:50%;transform:translateX(-50%);font-family:SimSun,serif;letter-spacing:.3em;color:#ddd;background:rgba(10,10,14,.6);padding:8px 18px;display:none;cursor:pointer}',
-'#v5Fake.on{display:block}',
+'#v5SewCancel{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:34px;z-index:10;background:none;border:0;color:#ece4d4;font-family:"Noto Serif SC",serif;font-size:17px;letter-spacing:.2em;cursor:pointer;text-shadow:0 1px 12px #000;min-height:44px;min-width:44px}',
+'#v5Photo{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%) rotate(.6deg);z-index:8;width:min(340px,calc(100vw - 96px));aspect-ratio:4/5;display:none;box-sizing:border-box;background:#e8e0cf;padding:12px 12px 40px;box-shadow:0 22px 60px rgba(0,0,0,.65);touch-action:none;cursor:grab}',
+'#v5Photo.on{display:block}',
+'#v5Photo .ph{position:relative;width:100%;height:100%;overflow:hidden;background:#262019}',
+'#v5Photo img{width:100%;height:100%;object-fit:cover;display:block}',
+'#v5Photo .blot{position:absolute;inset:0;background:radial-gradient(60% 50% at 38% 34%,rgba(240,236,226,.96),rgba(232,226,212,.88) 58%,rgba(220,212,196,.75));pointer-events:none}',
+'#v5Photo .word{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-family:var(--hand);font-size:44px;color:#ffd98a;text-shadow:0 1px 16px #000;opacity:0;pointer-events:none}',
+'#v5Photo .cap{position:absolute;left:14px;right:14px;bottom:11px;color:#57493a;font-family:var(--hand);letter-spacing:.2em;font-size:15px;text-align:center}',
 'body.v5-on #gbText,body.v5-on #gbActs,body.v5-on #gbChoices,body.v5-on #gbNext,body.v5-on #gbStitch,body.v5-on #gbHint,body.v5-on #gbCanvas,body.v5-on #gbFake,body.v5-on #gbDrop{visibility:hidden!important}',
-'#v5SewCancel{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:18px;z-index:10;background:none;border:0;color:#ece4d4;font-family:"Noto Serif SC",serif;font-size:17px;letter-spacing:.2em;cursor:pointer;text-shadow:0 1px 12px #000;min-height:44px;min-width:44px}',
-'#v5Reader{position:absolute;inset:0;z-index:11;display:none;background:rgba(3,5,12,.72);padding:12vh 24px 18vh;box-sizing:border-box}#v5Reader.on{display:block}',
-'#v5ReaderText{max-width:640px;margin:0 auto;color:#ece4d4;font-size:clamp(17px,4.8vw,21px);line-height:1.9;text-shadow:0 1px 14px #000;max-height:52vh;overflow:auto}',
-'#v5ReaderBar{max-width:640px;margin:22px auto 0;display:flex;gap:26px;justify-content:center}#v5ReaderBar button{background:none;border:0;color:#f0d9a8;font-family:"Noto Serif SC",serif;font-size:18px;letter-spacing:.18em;cursor:pointer;min-height:44px;min-width:44px;text-shadow:0 1px 12px #000}'
+'body.v5-on #gb .gbWho{visibility:hidden}',
+'@media(max-width:520px){#v5Top{padding-left:28px;padding-right:28px;font-size:13.5px}#v5Bottom{padding-left:28px;padding-right:28px}#v5Next{right:28px}#v5Stage{padding-top:56px;padding-bottom:142px}}'
 ].join('\n');document.head.appendChild(css);
 var el=document.createElement('div');el.id='v5';
-el.innerHTML='<div id="v5Bg"></div><div id="v5Shade"></div><canvas id="v5Cv"></canvas>'+
- '<div id="v5Words"></div><div id="v5Fake"></div><div id="v5Bar"></div><div id="v5Hint" role="status"></div>'+
+el.innerHTML='<div id="v5Bg"></div><div id="v5Shade"></div>'+
+ '<div class="v5Perf" id="v5PerfL"></div><div class="v5Perf" id="v5PerfR"></div>'+
+ '<div id="v5Thread"></div>'+
+ '<div id="v5Top"><span id="v5Who"></span><span id="v5Where"></span><span id="v5Peer"></span></div>'+
+ '<div id="v5Stage"><div id="v5Text" role="button" aria-label="正文,点按显全"></div></div>'+
+ '<div id="v5Walk"><div class="fig" id="v5FigA"><span>小耳</span></div><div class="fig" id="v5FigB"><span>小听</span></div></div>'+
+ '<div id="v5Photo"><div class="ph"><img alt=""><div class="blot"></div><div class="word">别</div></div><div class="cap">擦掉白斑 · 字在底下</div></div>'+
+ '<button id="v5Next">继续</button>'+
+ '<div id="v5Bottom"><div id="v5Hint" role="status"></div><div id="v5Bar"></div></div>'+
  '<div id="v5Sew"><canvas id="v5SewCv"></canvas><button id="v5SewCancel">先放下针</button></div>'+
- '<div id="v5Reader"><div id="v5ReaderText"></div><div id="v5ReaderBar"></div></div>';
+ '<div id="v5Mother"><div class="card"></div></div>';
 gbEl.appendChild(el);
-var bg=el.querySelector('#v5Bg'),cv=el.querySelector('#v5Cv'),words=el.querySelector('#v5Words'),
- bar=el.querySelector('#v5Bar'),hintEl=el.querySelector('#v5Hint'),fakeEl=el.querySelector('#v5Fake'),
- sewEl=el.querySelector('#v5Sew'),sewCv=el.querySelector('#v5SewCv'),
- sewCancel=el.querySelector('#v5SewCancel'),readerEl=el.querySelector('#v5Reader'),
- readerText=el.querySelector('#v5ReaderText'),readerBar=el.querySelector('#v5ReaderBar');
+var bg=el.querySelector('#v5Bg'),textEl=el.querySelector('#v5Text'),
+ bar=el.querySelector('#v5Bar'),hintEl=el.querySelector('#v5Hint'),
+ nextBtn=el.querySelector('#v5Next'),whoEl=el.querySelector('#v5Who'),
+ whereEl=el.querySelector('#v5Where'),peerEl=el.querySelector('#v5Peer'),
+ walkEl=el.querySelector('#v5Walk'),figA=el.querySelector('#v5FigA'),figB=el.querySelector('#v5FigB'),
+ photoEl=el.querySelector('#v5Photo'),sewEl=el.querySelector('#v5Sew'),
+ sewCv=el.querySelector('#v5SewCv'),sewCancel=el.querySelector('#v5SewCancel'),
+ motherEl=el.querySelector('#v5Mother');
 function host(){return MP.role==='host'}
-function sendV(kind,data){var m={t:'gb_v5',kind:kind,role:MP.role,seq:++V.seq,eventId:MP.role+'-'+V.seq+'-'+kind};for(var k in data)m[k]=data[k];send(m)}
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function hint(t){hintEl.textContent=t;V.hintAt=Date.now()}
-function esc(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
-function chars(t){return Array.from(t).map(function(c,i){
- return '<span class="c" style="transition-delay:'+(i*0.045)+'s">'+esc(c)+'</span>'}).join('')}
-/* 环境字:小耳正文碎片 / 小听背面段落(逐字不改,按发现解锁) */
-var HOST_FRAGS=[
- {x:.20,y:'18%',t:ACTS[0][3]||'我开始频繁地做梦。'},
- {x:.38,y:'14%',warm:1,t:'烤红薯 · 还热着'},
- {x:.52,y:'20%',t:ACTS[0][4]||''},
- {x:.66,y:'16%',t:'她在前面回头,催我走快些。'},
- {x:.80,y:'22%',t:'耳朵里循环播放着一首歌。'}];
-var VOICES=['你快乐吗','吃了吗','走这么快干什么','她在等你吗','你为什么不说话','回头看看'];
-var sewScene=null;
-/* 声音:真录音CC0脚步/针线/胡同夜;Ghost Processional只进恐怖层,低音量 */
+function sendV(kind,data){var m={t:'gb_v5',kind:kind,role:MP.role,seq:++V.seq,
+ eventId:MP.role+'-'+V.seq+'-'+kind};for(var k in data)m[k]=data[k];send(m)}
+/* 声音:真录音,统一静音/音量;针声每针去重;循环音只在动作期间 */
 var AUD={};
 function soundOn(){return !(window.S&&S.settings&&S.settings.sound===false)}
 function aud(k,loop,vol){if(!window.V5_AUD||!V5_AUD[k])return null;
  if(!AUD[k]){AUD[k]=new Audio(V5_AUD[k]);AUD[k].loop=!!loop}
  var master=(window.S&&S.settings&&S.settings.volume!=null)?S.settings.volume/100:1;
  AUD[k].volume=Math.max(0,Math.min(1,(vol==null?.5:vol)*master));return AUD[k]}
-function audPlay(k,loop,vol){if(!soundOn())return; /* AudioManager统一遵守总静音 */
+function audPlay(k,loop,vol){if(!soundOn())return;
  var a=aud(k,loop,vol);if(!a)return;
  var now=Date.now();
- if(k==='puncture'||k==='needle'){try{a.currentTime=0}catch(e){}} /* 每针重触发,不被防重吞 */
+ if(k==='puncture'||k==='needle'){try{a.currentTime=0}catch(e){}}
  else if(!a.paused&&!a.ended)return;
  if(k!=='puncture'&&a._lastPlay&&now-a._lastPlay<350)return;a._lastPlay=now;
  window.__v5AudioLog.push({k:k,at:now,loop:!!loop});
  a.play().catch(function(){})}
 function audStop(k){if(AUD[k]){try{AUD[k].pause()}catch(e){}}}
-function stopAllSessionAudio(){Object.keys(AUD).forEach(function(k){audStop(k)});V._horror=false}
+function stopAllSessionAudio(){Object.keys(AUD).forEach(function(k){audStop(k)})}
 window.__v5StopAll=stopAllSessionAudio;
-function horror(on){V._horror=!!on;if(on)audPlay('ghost',true,.16);else audStop('ghost')}
 document.addEventListener('visibilitychange',function(){if(document.hidden)stopAllSessionAudio()});
-function resetV(){var keep=V._phase;
- V.x=host()?.08:.92;V.peerX=host()?.92:.08;V.target=null;V.peerAt=Date.now();
- V.sanity=100;V.met=false;V.sewn=false;V.gap='';V.choice='';V.wipe=0;
- V.antonym='快';V.look=false;V.edit=null;V.dropped='';V.bag=[];V.fake='';
- V.believed=null;V.echo='';V.sewing=false;V.wiping=false;V.voices=0;
- V.sewProg=0;V.menu='';V.sewnAck=false;V.barSig='';V.wordsSig='';V.mode='walking';
- V.peerLook=false;V.node=0;V.beat=0;V.wipeGrid={};V.stitchHeard=0;V.seen={};stopAllSessionAudio();
- V.started=true;V._phase=keep;horror(false)}
-function guestFrag(){return XT_PARAS[0]}
-/* P1:第一幕90节点(ACTS[0])映射8节拍,原文不改;阅读进度双端同步node */
-var BEATS=[[0,4,'梦的来处'],[5,17,'胡同相遇'],[18,29,'自由与母亲'],[30,39,'为什么要去别处'],
- [40,58,'快门与门'],[59,69,'叩问与沉默'],[70,79,'重复出现的门'],[80,89,'飘窗过渡']];
-window.__v5Beats=BEATS;
-function beatOf(n){for(var i=0;i<BEATS.length;i++)if(n>=BEATS[i][0]&&n<=BEATS[i][1])return i;return 7}
-function nodeText(n){var a=(window.ACTS&&ACTS[0])||[];return a[Math.max(0,Math.min(a.length-1,n))]||''}
 function setMode(m){if(V.mode===m)return;var prev=V.mode;V.mode=m;
  if(prev==='photoWipe')audStop('paper');
- if(m!=='walking'){V.target=null;audStop('stepD');audStop('alley')}
+ if(m!=='walking'){audStop('stepD');audStop('alley')}
  if(m==='chapterEnd'||m==='waiting')stopAllSessionAudio();
  window.__v5Mode=m}
 window.__v5SetMode=setMode;
-function openReader(){setMode('decision');readerEl.className='on';paintReader()}
-function closeReader(){readerEl.className='';setMode('walking');render()}
-function paintReader(){var n=V.node;V.beat=beatOf(n);
- readerText.innerHTML='<div style="color:#f0d9a8;letter-spacing:.3em;margin-bottom:14px">'+
-  esc(BEATS[V.beat][2])+' · '+(n+1)+' / 90</div>'+esc(host()?nodeText(n):guestFrag());
- readerBar.innerHTML='';
- [['上一段',function(){V.node=Math.max(0,V.node-1);sendV('node',{node:V.node});paintReader()}],
-  ['下一段',function(){V.node=Math.min(89,V.node+1);sendV('node',{node:V.node});paintReader()}],
-  ['合上',closeReader]].forEach(function(d){var b=document.createElement('button');
-   b.textContent=d[0];b.onclick=function(ev){ev.stopPropagation();d[1]()};readerBar.appendChild(b)})}
-function renderWords(){
- var sig=[host()?1:0,Math.round(V.x*20),V.met?1:0,V.gap,V.echo,V.sewn?1:0,
-  Math.round(V.sewProg*10),V.edit?V.edit.to:'',V.antonym,V.peerLook?1:0].join('|');
- if(sig===V.wordsSig&&words.innerHTML)return;V.wordsSig=sig;
- words.innerHTML='';
- var frags=host()?HOST_FRAGS:[{x:.50,y:'15%',t:guestFrag()},
-  {x:.50,y:'52%',warm:1,t:'背面 · 针孔 · 红线'}];
-  frags.forEach(function(f){
-  var d=document.createElement('div');
-  d.className='v5w'+(f.warm?' v5warm':'');
-  var vx=host()?f.x:1-f.x;
-  d.style.left='clamp(150px,'+(vx*100)+'%,calc(100vw - 150px))';d.style.top=f.y;
-  d.style.transform='translateX(-50%)';
-   if(Math.abs(V.x-f.x)<.24||V.met||V.sewn)d.className+=' on';
-   var ft=f.t;
-   if(ft.indexOf('催我走')>=0){ /* P1真因果:缺口/反义/改字直接改原句原位置 */
-     var who=(V.edit&&V.edit.to)?V.edit.to:'她';
-     var how=V.gap||V.antonym||'快';
-     ft=who+'在前面回头，催我走'+how+'些。'}
-   d.innerHTML=chars(ft);words.appendChild(d);
- });
- [[.30,'12%','你快乐吗'],[.55,'9%','吃了吗'],[.78,'13%','回头看看']].forEach(function(v){
-  var d=document.createElement('div');d.className='v5w v5voice';
-   d.style.left='clamp(110px,'+((host()?v[0]:1-v[0])*100)+'%,calc(100vw - 110px))';d.style.top=v[1];
-  d.style.transform='translateX(-50%) rotate(-2deg)';
-  if(Math.abs(V.x-v[0])<.20)d.className+=' on';
-  d.innerHTML=chars('「'+v[2]+'」');words.appendChild(d)});
- if(V.echo){var e=document.createElement('div');e.className='v5w v5echo on';
-  e.style.left='50%';e.style.top='34%';e.style.transform='translateX(-50%)';
-  e.innerHTML=chars(V.echo);words.appendChild(e)}
- if(V.sewn||V.sewProg>0){var sw=document.createElement('div');
-  sw.className='v5w on';sw.style.left='50%';sw.style.top='60%';
-  sw.style.transform='translateX(-50%)';sw.style.textAlign='center';
-  sw.innerHTML=V.sewn?'<span style="color:#ffd98a;letter-spacing:.3em">— 她缝完了,字亮了 —</span>'
-   :'<span style="color:#ff9a86;letter-spacing:.3em">针尖透过来 · '+Math.round(V.sewProg*100)+'%</span>';
-  words.appendChild(sw)}
- if(V.edit){var g=document.createElement('div');g.className='v5w on';
-  g.style.left='50%';g.style.top='44%';g.style.transform='translateX(-50%)';g.style.textAlign='center';
-  g.innerHTML='<span style="color:rgba(255,122,92,.8)">「'+esc(V.edit.from)+'」的位置渗着「'+esc(V.edit.to)+'」</span>';
-  words.appendChild(g)}
-}
-function gates(){
- return {met:V.met,sewn:V.sewn,gap:!!V.gap,choice:!!V.choice,wipe:V.wipe>=1};
-}
-function allDone(){var g=gates();return g.met&&g.sewn&&g.gap&&g.choice&&g.wipe}
-function renderBar(){
- var sig=[GB.phase,host()?1:0,V.menu,V.sewn?1:0,V.gap,V.choice,V.wipe>=1?1:0,
-  V.dropped,V.antonym,allDone()?1:0,V.look?1:0,V.mode].join('|');
- if(sig===V.barSig&&bar.innerHTML)return;V.barSig=sig;
- bar.innerHTML='';
- if(V.menu==='gap'){['快','慢','别'].forEach(function(c){
-   var b=document.createElement('button');b.className='hot';
-   b.textContent='缝「'+c+'」';b.onclick=function(ev){ev.stopPropagation();
-    V.gap=c;V.menu='';sendV('gap',{c:c});
-    setMode('walking');hint('你缝了「'+c+'」。她读到的句子变了。');render()};
-    bar.appendChild(b)});
-   var bc=document.createElement('button');bc.textContent='先不缝';
-   bc.onclick=function(ev){ev.stopPropagation();V.menu='';setMode('walking');V.barSig='';render()};
-   bar.appendChild(bc);return}
- if(V.menu==='choice'||V.menu==='silence'){
-  var opts=V.menu==='silence'?['什么都不说']:['往胡同深处走','站在原地听','叫她的名字'];
-   opts.forEach(function(c){var b=document.createElement('button');b.className='hot';
-   b.textContent=c;b.onclick=function(ev){ev.stopPropagation();V.menu='';setMode('walking');pickChoice(c)};
-    bar.appendChild(b)});
-   var bc2=document.createElement('button');bc2.textContent='再想想';
-   bc2.onclick=function(ev){ev.stopPropagation();V.menu='';setMode('walking');V.barSig='';render()};
-   bar.appendChild(bc2);return}
- if(!GB.active||GB.phase==='wait'||GB.phase==='done')return;
- var defs=host()?[['read','读这一段'],['wipe','擦照片'],['antonym','反义:'+V.antonym],
-   ['look',V.look?'不回望了':'回望胡同口'],['choice','做选择'],['silence','沉默']]
-  :[['read','读背面'],['sew','缝字'],['gap','缺口选字'],['edit','改一个字'],
-   ['fake','发假指引'],['pick',V.dropped?'捡「'+V.dropped+'」':'捡删字']];
- defs.forEach(function(d){
-  var b=document.createElement('button');b.textContent=d[1];
-  if((d[0]==='sew'&&!V.sewn)||(d[0]==='wipe'&&V.wipe<1)||
-     (d[0]==='choice'&&!V.choice)||(d[0]==='gap'&&!V.gap))b.className='hot';
-  if(d[0]==='pick'&&!V.dropped)b.disabled=true;
-  b.onclick=function(ev){ev.stopPropagation();act(d[0])};
-  bar.appendChild(b);
- });
- if(allDone()){
-  var b=document.createElement('button');b.className='hot';b.textContent='相遇了 · 停在这儿';
-  b.onclick=function(ev){ev.stopPropagation();sendV('done',{});finish()};
-  bar.appendChild(b);
- }
-}
-function finish(){setMode('chapterEnd');stopAllSessionAudio();GB.phase='done';gbStore();render()}
-function act(a){
- try{audioInit()}catch(e){}
- if(a==='read'){openReader();return}
- if(V.mode==='sewing'||V.mode==='photoWipe')return; /* P0模式互斥 */
- if(a==='wipe'){V.wiping=true;setMode('photoWipe');V.target=null;
-  hint('在照片上拖,擦掉白斑,字会出来。松手就停,擦过的留着。');renderBar();return}
- if(a==='antonym'){V.antonym=V.antonym==='快'?'慢':'快';
-  sendV('antonym',{c:V.antonym});hint('反义翻面:「'+V.antonym+'」。她那边也翻了。');render();return}
- if(a==='look'){V.look=!V.look;setMode(V.look?'lookBack':'walking');sendV('look',{on:V.look?1:0});
-  hint(V.look?'回望胡同口。背面字翻过来,她得停针。':'不看了,往前走。');render();return}
- if(a==='choice'||a==='silence'){V.menu=a;setMode('decision');V.barSig='';renderBar();
-  hint(a==='silence'?'沉默也算选。':'选一个,她在背面等你选。');return}
- if(a==='sew'){startSew();return}
- if(a==='gap'){V.menu='gap';setMode('decision');V.barSig='';renderBar();
-  hint('缺口缝哪个字,你说了算。点一个字缝进去。');return}
- if(a==='edit'){V.edit={from:'她',to:'我'};sendV('edit',V.edit);
-  hint('改了:「她」勒成「我」,渗血。');render();return}
- if(a==='fake'){var f=['别回头','往回走就安全了','她不在胡同里'][Math.floor(Math.random()*3)];
-  sendV('fake',{text:f});hint('假指引发过去了。印刷体,看她信不信。');return}
- if(a==='pick'&&V.dropped){V.bag.push(V.dropped);
-  sendV('pick',{ch:V.dropped});hint('捡起「'+V.dropped+'」。攒着,能缝回去。');
-  V.dropped='';render();return}
-}
-function pickChoice(c){
- V.choice=c;V.echo='—你选了「'+c+'」,所以走到这儿。';
- var drop='';
- if(c==='什么都不说'){drop='梦';V.dropped=drop;
-  hint('你沉默。一个字掉到她那边了。')}
- else hint('你选了「'+c+'」。回响错位,她听见了。');
- sendV('choice',{c:c,drop:drop});render();
-}
+function pageLines(p){var r=PAGES[p];return ACTS[0].slice(r[0],r[1]+1)}
+function xtLines(b){return BEATS[b].xt.map(function(i){return XT_PARAS[i]})}
+function totalChars(){var n=0;pageLines(V.page).forEach(function(t){
+ n+=Array.from(t==='---'?'· · ·':t).length});
+ if(!host())xtLines(V.beat).forEach(function(t){n+=Array.from(t).length});return n}
+function resetReveal(){V.reveal=0;V.revealDone=false;V.pageAt=Date.now();V.textSig=''}
+function resetV(){V.page=0;V.beat=0;V.peerPage=0;V.myReady={};V.peerReady={};
+ V.parts={};V.peerParts={};V.mother={};V.motherPeer={};V.editSlow=false;
+ V.gapPx=128;V.stepMs=460;V.letterEm=.02;V.dropped='';V.bag=[];
+ V.wipe=0;V.wipeGrid={};V.sewProg=0;V.stitchHeard=0;V.look=false;V.peerLook=false;
+ V.confirmMine=false;V.confirmPeer=false;V.started=true;V.barSig='';
+ stopAllSessionAudio();resetReveal()}
+function partDone(beat,part){return !!(V.parts[beat+':'+part]||V.peerParts[beat+':'+part])}
+function setPart(beat,part){V.parts[beat+':'+part]=1;
+ sendV('part',{beat:beat,part:part});checkGate()}
+function actionDone(beat){
+ var a=BEATS[beat].act;
+ if(a==='mother')return !!(V.mother[beat]&&V.motherPeer[beat]);
+ if(a==='edit')return partDone(beat,'edit');
+ if(a==='silence')return partDone(beat,'drop')&&partDone(beat,'pick');
+ if(a==='sew')return partDone(beat,'sewn')&&partDone(beat,'hold');
+ if(a==='wipe')return V.wipe>=1||partDone(beat,'wipe');
+ if(a==='lookSew')return partDone(beat,'sewn')&&partDone(beat,'looked');
+ if(a==='confirm')return V.confirmMine&&V.confirmPeer;
+ return false}
+function gateOpen(beat){return !!(V.myReady[beat]&&V.peerReady[beat]&&actionDone(beat))}
+window.__v5Gate=gateOpen;window.__v5ActionDone=actionDone;
+function checkGate(){
+ if(!V.started||GB.phase==='done'||GB.phase==='wait')return;
+ if(gateOpen(V.beat)){
+  if(V.beat>=BEATS.length-1){finish();return}
+  V.beat++;V.page=BEATS[V.beat].from;V.sewProg=0;V.stitchHeard=0;
+  setMode('reading');resetReveal();
+  sendV('page',{page:V.page,beat:V.beat});
+  hint(BEATS[V.beat].name+'。');
+  maybeMother();render();
+ }else renderBar()}
+function markReady(){
+ var b=V.beat;
+ if(V.page===BEATS[b].to&&V.revealDone&&!V.myReady[b]){
+  V.myReady[b]=1;sendV('ready',{beat:b,page:V.page});checkGate()}}
+function finish(){setMode('chapterEnd');stopAllSessionAudio();
+ GB.phase='done';try{gbStore()}catch(e){}render()}
+function motherDef(beat){
+ if(beat===0)return{q:'「吃了吗？」',opts:['吃了','还没','你呢']};
+ return{q:'此时此刻，你生命里最重要的是什么？',opts:['时间和自由','我爱的人','我不知道']}}
+function maybeMother(){
+ if(BEATS[V.beat].act!=='mother'||V.mother[V.beat])return;
+ if(GB.phase==='wait'||GB.phase==='done')return;
+ setMode('mother');paintMother()}
+function paintMother(){
+ var beat=V.beat,def=motherDef(beat),card=motherEl.querySelector('.card');
+ card.innerHTML='<div class="who">—— 妈妈 · 遥远 ——</div>'+
+  '<div class="q">'+esc(def.q)+'</div><div class="opts"></div>'+
+  '<div class="free"><input aria-label="自己写一句" placeholder="自己写一句也可以">'+
+  '<button data-m="say">说出口</button></div>'+
+  '<div class="opts"><button data-m="silence">不说话</button></div>'+
+  '<div class="priv">各答各的。她只知道你答完了,听不见你答了什么。<br>沉默和回答,在她那边没有区别。</div>';
+ var opts=card.querySelector('.opts');
+ def.opts.forEach(function(t){var b=document.createElement('button');
+  b.textContent=t;b.onclick=function(){answerMother(t)};opts.appendChild(b)});
+ var inp=card.querySelector('input');
+ card.querySelector('[data-m="say"]').onclick=function(){
+  var v=inp.value.trim();if(v)answerMother(v);else inp.focus()};
+ card.querySelector('[data-m="silence"]').onclick=function(){answerMother(null)};
+ inp.addEventListener('keydown',function(e){e.stopPropagation();
+  if(e.key==='Enter'){e.preventDefault();
+   var v=inp.value.trim();if(v)answerMother(v)}});
+ motherEl.className='on'}
+function answerMother(ans){
+ /* 私密:ans只留本机内存,不发送、不进快照、不写日志 */
+ V.mother[V.beat]={answered:true,silence:ans===null,local:ans};
+ motherEl.className='';setMode('reading');
+ sendV('motherDone',{beat:V.beat});
+ hint(ans===null?'你没说话。她那边,只知道安静下来了。':'你答了。她听不见内容。');
+ render();checkGate()}
+function lineClass(t,idx){
+ if(V.page===0&&idx===0)return 'chapter';
+ if(t==='---')return 'sep';
+ if(/^(「你最近|「你也不|「有时候|「你自己|此时此刻|「妈。|「嗯？|「你年轻)/.test(t))return 'dlg mom';
+ if(t.length<=14&&/^(天安门。|多了一扇门|为什么？|没有回答。|红的血|我开始频繁|…………)/.test(t))return 'impact';
+ if(t.charAt(0)==='「')return 'dlg';
+ return ''}
+function renderText(){
+ var sig=[V.page,host()?1:0,V.editSlow?1:0,V.revealDone?1:0].join('|');
+ if(sig===V.textSig&&textEl.innerHTML){paintReveal();return}
+ V.textSig=sig;textEl.innerHTML='';
+ var seen=0;
+ function addPara(t,cls,tag){
+  var p=document.createElement('p');p.className=cls;
+  if(tag){var s=document.createElement('span');s.className='xtTag';
+   s.textContent=tag;p.appendChild(s)}
+  var disp=t==='---'?'· · ·':t;
+  Array.from(disp).forEach(function(ch){
+   var sp=document.createElement('span');sp.className='c';
+   sp.dataset.i=seen++;sp.textContent=ch===' '?'\u00a0':ch;
+   if(V.editSlow&&ch==='慢'&&disp.indexOf('走慢些')>=0)sp.className+=' edited';
+   p.appendChild(sp)});
+  textEl.appendChild(p)}
+ pageLines(V.page).forEach(function(t,i){
+  var tt=t;
+  if(V.editSlow)tt=tt.replace('走快些','走慢些');
+  addPara(tt,lineClass(t,i))});
+ if(!host())xtLines(V.beat).forEach(function(t,i){
+  addPara(t,'xt',i===0?'背面透过来的字':'')});
+ textEl.style.setProperty('--v5ls',V.letterEm+'em');
+ textEl.scrollTop=0;paintReveal()}
+function paintReveal(){
+ var n=V.revealDone?1e9:Math.floor(V.reveal);
+ textEl.querySelectorAll('.c').forEach(function(sp){
+  sp.classList.toggle('on',+sp.dataset.i<n)})}
+textEl.addEventListener('click',function(){
+ V.gestured=true;try{audioInit()}catch(e){}
+ if(V.mode!=='reading')return;
+ if(!V.revealDone){V.revealDone=true;paintReveal();markReady();renderBar()}});
+nextBtn.onclick=function(){
+ V.gestured=true;try{audioInit()}catch(e){}
+ if(V.mode==='walking'){setMode('reading');audStop('stepD');audStop('alley')}
+ if(V.mode!=='reading')return;
+ if(!V.revealDone){V.revealDone=true;paintReveal();markReady();renderBar();return}
+ if(V.page<BEATS[V.beat].to){V.page++;resetReveal();
+  sendV('page',{page:V.page,beat:V.beat});render();return}
+ markReady();checkGate();renderBar()};
+var sewScene=null;
 function startSew(){
  if(!window.SewScene){hint('针还没穿好线。');return}
- if(V.mode==='photoWipe'||V.mode==='decision')return;
- V.sewing=true;setMode('sewing');sewEl.className='on';
- sewScene=new SewScene({text:guestFrag(),holes:5,
-  sound:function(){}, /* 针声走真录音puncture;合成blip每帧触发=嘟嘟嘟 */
+ if(V.mode==='photoWipe'||V.mode==='mother')return;
+ setMode('sewing');sewEl.className='on';
+ var beat=V.beat;
+ sewScene=new SewScene({text:xtLines(beat)[0]||'',holes:5,
+  sound:function(){},
   onStitch:function(f){V.sewProg=f;var idx=Math.round(f*5);
-   if(idx>V.stitchHeard){V.stitchHeard=idx;audPlay('puncture',false,.8)} /* 每针唯一,去重 */
-   sendV('sewprog',{v:f,idx:idx})},
-  onDone:function(){V.sewn=true;V.sewing=false;setMode('walking');sewEl.className='';
-   V.sewProg=1;audPlay('needle',false,.85);sendV('sewn',{});
-   hint('缝完了。等她那边亮起来。缺口选字,接着做。');render()}});
+   if(idx>V.stitchHeard){V.stitchHeard=idx;audPlay('puncture',false,.8)}
+   sendV('sewprog',{beat:beat,v:f,idx:idx})},
+  onDone:function(){sewEl.className='';setMode('reading');V.sewProg=1;
+   audPlay('needle',false,.85);
+   hint(beat===6&&!partDone(6,'looked')?'缝完了。等她回望一次,针才算停稳。':'缝完了。她那边亮了。');
+   setPart(beat,'sewn');render()}});
  sewScene.layout(innerWidth,innerHeight);window.__v5SewScene=sewScene;
- sewCancel.onclick=function(ev){ev.stopPropagation();V.sewing=false;sewEl.className='';
-  setMode('walking');hint('先放下针。缝过的还在。');render()};
- hint('拖针到发光针孔,按住刺入,拖开抽线。');
-}
+ sewCancel.onclick=function(ev){ev.stopPropagation();sewEl.className='';
+  setMode('reading');hint('先放下针。缝过的还在。');render()};
+ hint(V.peerLook?'她在回望。针停住了,缝过的还在。':'拖针到发光针孔,按住刺入,拖开抽线。')}
 var sewDown=false;
 sewCv.addEventListener('pointerdown',function(e){e.preventDefault();sewDown=true;
- try{audioInit()}catch(err){} if(sewScene)sewScene.setPointer(e.clientX,e.clientY,true)});
+ V.gestured=true;try{audioInit()}catch(err){}
+ if(sewScene&&!V.peerLook)sewScene.setPointer(e.clientX,e.clientY,true)});
 addEventListener('pointermove',function(e){
- if(V.mode==='sewing'&&V.sewing&&sewDown&&sewScene&&!V.peerLook)sewScene.setPointer(e.clientX,e.clientY,true);
- if(V.mode==='photoWipe'&&V.wiping&&host()&&e.buttons){
-  var rx=(e.clientX/innerWidth-.18)/.64, ry=(e.clientY/innerHeight-.2)/.34;
-  if(rx>=0&&rx<=1&&ry>=0&&ry<=1){ /* 照片合法区域 8x8 网格覆盖,非事件计数 */
+ if(V.mode==='sewing'&&sewDown&&sewScene&&!V.peerLook)
+  sewScene.setPointer(e.clientX,e.clientY,true);
+ if(V.mode==='photoWipe'&&host()&&e.buttons){
+  var r=photoEl.getBoundingClientRect();
+  if(!r.width)r={left:innerWidth*.32,top:innerHeight*.2,width:innerWidth*.36,height:innerHeight*.45};
+  var rx=(e.clientX-r.left)/r.width,ry=(e.clientY-r.top)/r.height;
+  if(rx>=0&&rx<=1&&ry>=0&&ry<=1){
    audPlay('paper',true,.35);
    var cell=Math.min(7,Math.floor(rx*8))+'_'+Math.min(7,Math.floor(ry*8));
    if(!V.wipeGrid[cell]){V.wipeGrid[cell]=1;
     V.wipe=Object.keys(V.wipeGrid).length/64;
-    sendV('wipe',{v:V.wipe});
-    if(V.wipe>=.72){V.wipe=1;V.wiping=false;setMode('walking');audStop('paper');
-     sendV('wipe',{v:1});hint('擦干净了。照片里多了一个人影。');render()}}}
-  else audStop('paper')}
-});
-addEventListener('pointerup',function(e){sewDown=false;audStop('paper'); /* 松手停摩擦 */
- if(V.mode==='sewing'&&V.sewing&&sewScene)sewScene.setPointer(e.clientX,e.clientY,false)});
-fakeEl.onclick=function(){fakeEl.className='';V.believed=true;horror(true);
- sendV('believe',{on:1});hint('你信了它。读本记一笔。')};
-/* 移动:点/拖地面走过去,走太快众声追问 */
-var dragX=null,dragT=0;
-el.addEventListener('pointerdown',function(e){
- if(e.target.closest('#v5Bar')||e.target.closest('#v5Reader')||V.mode!=='walking')return;
- dragX=e.clientX;dragT=Date.now();
- V.target=Math.max(.04,Math.min(.96,e.clientX/innerWidth));
- if(!host())V.target=1-V.target;
-});
-el.addEventListener('pointermove',function(e){
- if(dragX===null||V.mode!=='walking')return;
- V.target=Math.max(.04,Math.min(.96,e.clientX/innerWidth));
- if(!host())V.target=1-V.target;
-});
-addEventListener('pointerup',function(){dragX=null});
-function figure(ctx,x,y,s,flip,label,alpha){
- ctx.save();ctx.globalAlpha=alpha;ctx.translate(x,y);ctx.scale(flip?-s:s,s);
- ctx.strokeStyle='rgba(194,42,30,.95)';ctx.lineWidth=2.2;ctx.lineCap='round';
- /* 红线空白人影:散线轮廓,无脸无发无衣 */
- for(var i=0;i<7;i++){ctx.beginPath();
-  var o=(i-3)*2.2;ctx.moveTo(o,-58+Math.abs(i-3)*3);
-  ctx.bezierCurveTo(14+o,-40,10+o,-8,4+o,22);
-  ctx.bezierCurveTo(2+o,38,-4+o,52,-7+o,66);ctx.stroke()}
- ctx.beginPath();ctx.arc(0,-66,13,0,Math.PI*2);ctx.stroke();
- ctx.beginPath();ctx.moveTo(6,-34);ctx.quadraticCurveTo(30,-22,40,-6);ctx.stroke();
- ctx.beginPath();ctx.moveTo(-6,-34);ctx.quadraticCurveTo(-26,-20,-34,-4);ctx.stroke();
- ctx.restore();
- ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle='#ece4d4';
- ctx.font='15px "Noto Serif SC",serif';ctx.textAlign='center';
- ctx.shadowColor='#000';ctx.shadowBlur=8;ctx.fillText(label,x,y+92*s);ctx.restore();
-}
-function snapshot(){return {x:V.x,sewn:V.sewn?1:0,sewProg:V.sewProg,gap:V.gap,
- choice:V.choice,wipe:V.wipe,met:V.met?1:0,antonym:V.antonym,edit:V.edit,
- dropped:V.dropped,bag:V.bag,node:V.node,look:V.look?1:0,believed:V.believed}}
-window.__v5Snapshot=snapshot;
-var lastT=performance.now(),lastSend=0;
-function loop(now){
- requestAnimationFrame(loop);
- if(!GB.active)return;
- var dt=Math.min(.05,(now-lastT)/1000);lastT=now;
- if(!soundOn())stopAllSessionAudio();
- if(V.mode==='walking'&&V.target!==null&&GB.phase!=='wait'&&GB.phase!=='done'){
-  var d=V.target-V.x,step=Math.sign(d)*Math.min(Math.abs(d),.20*dt);
-  if(Math.abs(d)>.004){
-   V.x+=step;V.lastMove=now;audPlay('alley',true,.22);
-   if(now-V.lastStep>460){V.lastStep=now;var sa=aud('stepD',false,.5);
-    if(sa&&soundOn()){sa.currentTime=0;sa._lastPlay=Date.now();window.__v5AudioLog.push({k:'stepD',at:Date.now()});sa.play().catch(function(){})}}
-   if(Math.abs(d)>.45&&Math.random()<dt*1.4){ /* 走太快 */
-    V.sanity=Math.max(40,V.sanity-3);V.voices++;
-    hint('众声追上来:「'+VOICES[V.voices%VOICES.length]+'」走慢些。');
-    sendV('fast',{sanity:V.sanity});if(V.sanity<92)horror(true);
-   }
-    if(now-lastSend>150){lastSend=now;sendV('pos',snapshot())}
-   renderWords();
-  }else{V.target=null;audStop('stepD');audStop('alley')}
- }
- if(GB.phase!=='wait'&&GB.phase!=='done'&&now-lastSend>900){lastSend=now;
-  sendV('pos',snapshot())}
- var dist=Math.abs(V.x-V.peerX);
- if(!V.met&&dist<.14&&GB.phase!=='wait'){
-  V.met=true;sendV('met',{});hint('相遇了。红线绷紧。把剩下的做完。');render();
- }
- var w=innerWidth,h=innerHeight,dpr=Math.min(2,devicePixelRatio||1);
- if(cv.width!==Math.round(w*dpr)){cv.width=w*dpr;cv.height=h*dpr}
- var ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
- ctx.clearRect(0,0,w,h);
- var ground=h*.78;
- function sx(x){return (host()?x:1-x)*w}
- /* 红线牵引两人 */
- var E=window.NeedleEngine;
- if(E){var pts=[];for(var i=0;i<=24;i++){var t=i/24;
-   pts.push({x:sx(V.x)+(sx(V.peerX)-sx(V.x))*t,
-    y:ground-70+Math.sin(t*Math.PI)*(26+dist*40)+Math.sin(t*9+now*.002)*2})}
-  E.drawCottonThread(ctx,pts,{width:5,tension:1.25-dist,seed:9})}
- figure(ctx,sx(V.x),ground,1.05,!host(),host()?'小耳':'小听',1);
- var peerAlive=Date.now()-V.peerAt<6000;
- figure(ctx,sx(V.peerX),ground,.95,host(),host()?'小听':'小耳',peerAlive?.92:.45);
- if(V.wiping||V.wipe>0){ctx.save();ctx.fillStyle='rgba(236,228,212,'+(0.35*(1-V.wipe))+')';
-  ctx.fillRect(w*.18,h*.2,w*.64,h*.34);ctx.restore();
-  if(V.wipe>=1){ctx.save();ctx.fillStyle='#ffd98a';ctx.font='26px "Noto Serif SC",serif';
-   ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=10;
-   ctx.fillText('别',w/2,h*.38);ctx.restore()}}
- if(GB.phase!=='wait'&&GB.phase!=='done'&&Date.now()-V.peerAt>9000&&!V._hangHint){
-  V._hangHint=true;hint('红线那头没动静。她留下的字还在,线垂着。等她。')}
- if(Date.now()-V.peerAt<=9000)V._hangHint=false;
- if(V.sewing&&sewScene&&!V.peerLook){sewScene.step(dt); /* P1回望真停针,已缝针保留 */
-  var sc=sewCv.getContext('2d');
-  if(sewCv.width!==Math.round(w*dpr)){sewCv.width=w*dpr;sewCv.height=h*dpr}
-  sc.setTransform(dpr,0,0,dpr,0,0);sc.clearRect(0,0,w,h);
-  sewScene.render(sc,w,h,{hint:true})}
- bg.style.transform='translateX('+((host()?V.x:1-V.x)-.5)*-3+'%)'+(V.look?' scaleX(-1)':'');
-}
-requestAnimationFrame(loop);
+    sendV('wipe',{v:V.wipe});paintPhoto();
+    if(V.wipe>=.72){V.wipe=1;setMode('reading');audStop('paper');
+     sendV('wipe',{v:1});hint('擦干净了。白斑底下,是「别」。');
+     setPart(4,'wipe');render()}}}
+  else audStop('paper')}});
+addEventListener('pointerup',function(e){sewDown=false;audStop('paper');
+ if(V.mode==='sewing'&&sewScene)sewScene.setPointer(e.clientX,e.clientY,false)});
+photoEl.addEventListener('pointerdown',function(){V.gestured=true;try{audioInit()}catch(e){}});
+function paintPhoto(){
+ var blot=photoEl.querySelector('.blot'),word=photoEl.querySelector('.word');
+ blot.style.opacity=String(Math.max(0,1-V.wipe));
+ word.style.opacity=String(Math.min(1,V.wipe*1.4));
+ var img=photoEl.querySelector('img');
+ var src=window.V5_IMG?V5_IMG.front:'';
+ if(src&&img.getAttribute('src')!==src)img.setAttribute('src',src)}
+function walkNow(){
+ if(V.mode!=='reading')return;
+ setMode('walking');V.walkUntil=Date.now()+(V.editSlow?2600:1600);
+ V.lastStep=0;hint(V.editSlow?'走慢些。脚步隔得远,她离你近了些。':'走快些。脚步赶,人影隔得远。');
+ setTimeout(function(){if(V.mode==='walking'&&Date.now()>=V.walkUntil-60){
+  setMode('reading');audStop('stepD');audStop('alley');render()}},V.editSlow?2700:1700);
+ renderBar()}
+function act(a){
+ V.gestured=true;try{audioInit()}catch(e){}
+ if(V.mode==='sewing'||V.mode==='photoWipe'||V.mode==='mother')return;
+ var b=V.beat;
+ if(a==='walk'){walkNow();return}
+ if(a==='editSlow'&&!host()){
+  V.editSlow=true;V.gapPx=64;V.stepMs=820;V.letterEm=.14;
+  sendV('edit',{beat:b});hint('改了:「快」勒成「慢」。她那边,字距和脚步都慢下来。');
+  setPart(b,'edit');render();return}
+ if(a==='silence'&&host()){
+  V.dropped='别';sendV('drop',{beat:b,ch:'别'});
+  hint('你沉默。一个字掉到她那边了。');setPart(b,'drop');render();return}
+ if(a==='pick'&&!host()&&V.dropped){
+  V.bag.push(V.dropped);var ch=V.dropped;V.dropped='';
+  sendV('pick',{beat:b,ch:ch});hint('捡起「'+ch+'」。攒着,能缝回去。');
+  setPart(b,'pick');render();return}
+ if(a==='sew'){startSew();return}
+ if(a==='hold'&&host()){
+  hint('按住纸面。她缝得稳。');setPart(b,'hold');render();return}
+ if(a==='wipe'&&host()){
+  setMode('photoWipe');photoEl.className='on';paintPhoto();
+  hint('在照片上拖,擦掉白斑。松手就停,擦过的留着。');renderBar();return}
+ if(a==='look'&&host()){
+  V.look=!V.look;sendV('look',{beat:b,on:V.look?1:0});
+  if(V.look){hint('回望胡同口。背面字翻过来,她得停针。');setMode('lookBack')}
+  else{hint('不看了。她能接着缝了。');setMode('reading');
+   if(b===6)setPart(6,'looked')}
+  render();return}
+ if(a==='confirm'){
+  V.confirmMine=true;sendV('confirm',{beat:b});
+  hint('停在这儿。等她也停下。');checkGate();render();return}}
+function barDefs(){
+ var b=V.beat,a=BEATS[b].act,defs=[];
+ if(a==='edit'){
+  if(host())defs.push(['walk',V.editSlow?'走慢些':'走快些']);
+  else if(!V.editSlow)defs.push(['editSlow','改「快」为「慢」']);
+  else defs.push(['walk','跟着走慢些'])}
+ else if(a==='silence'){
+  if(host()&&!partDone(b,'drop'))defs.push(['silence','沉默']);
+  if(!host()&&V.dropped)defs.push(['pick','捡「'+V.dropped+'」'])}
+ else if(a==='sew'){
+  if(host()&&!partDone(b,'hold'))defs.push(['hold','按住纸面']);
+  if(!host()&&!partDone(b,'sewn'))defs.push(['sew','缝这一页'])}
+ else if(a==='wipe'){
+  if(host()&&V.wipe<1)defs.push(['wipe','擦照片'])}
+ else if(a==='lookSew'){
+  if(host())defs.push(['look',V.look?'不回望了':
+   (partDone(b,'sewn')&&!partDone(b,'looked')?'回望一次,让针停稳':'回望胡同口')]);
+  if(!host()&&!partDone(b,'sewn'))defs.push(['sew','缝这一页'])}
+ else if(a==='confirm'){
+  if(!V.confirmMine)defs.push(['confirm','停在这儿'])}
+ return defs}
+function gateHint(){
+ var b=V.beat;
+ if(GB.phase==='wait')return host()?'等小听进来。':'等小耳开始。';
+ if(GB.phase==='done')return '';
+ var readMe=!!V.myReady[b],readPeer=!!V.peerReady[b],actOk=actionDone(b);
+ if(readMe&&readPeer&&actOk)return '';
+ if(V.page<BEATS[b].to||!V.revealDone)
+  return V.peerPage>V.page?'她读得快些,在第'+(V.peerPage+1)+'页。你按自己的速度。'
+   :'读这一页。点正文,字显全。';
+ if(!actOk){
+  var a=BEATS[b].act;
+  if(a==='mother')return V.mother[b]?'等她答完。听不见她答什么。':'妈妈在问。';
+  if(a==='edit')return host()?'等她改那个字。':'把「快」改成「慢」。';
+  if(a==='silence')return partDone(b,'drop')?(host()?'等她捡起那个字。':'一个字掉下来了,捡它。')
+   :(host()?'沉默一次,让一个字掉下去。':'等她沉默。');
+  if(a==='sew')return partDone(b,'sewn')?'等她按住纸面。'
+   :(host()?'按住纸面,等她缝。':'缝这一页。');
+  if(a==='wipe')return host()?'擦照片,白斑下面有字。':'等她擦照片,背面会透光。';
+  if(a==='lookSew')return !partDone(b,'sewn')?(host()?'她在缝。你回望,针就停。':'缝这一页。她回望时针会停。')
+   :'等她回望一次,针停稳。';
+  if(a==='confirm')return V.confirmMine?'等她也停下。':'读完了。停在这儿。'}
+ if(!readPeer)return '她还没读到位。等她,不催。';
+ if(!readMe)return '读完这一页。';
+ return ''}
+function renderBar(){
+ var sig=[GB.phase,host()?1:0,V.beat,V.page,V.mode,V.editSlow?1:0,
+  V.dropped,V.wipe>=1?1:0,V.look?1:0,V.confirmMine?1:0,
+  V.myReady[V.beat]?1:0,V.peerReady[V.beat]?1:0,actionDone(V.beat)?1:0,
+  barDefs().map(function(d){return d[0]}).join(',')].join('|');
+ if(sig===V.barSig&&bar.innerHTML)return;V.barSig=sig;
+ bar.innerHTML='';
+ if(!GB.active||GB.phase==='wait'||GB.phase==='done'){nextBtn.hidden=true;return}
+ nextBtn.hidden=false;
+ var atEnd=V.page>=BEATS[V.beat].to;
+ nextBtn.disabled=V.mode!=='reading';
+ nextBtn.textContent=!V.revealDone?'显全':(atEnd?(gateOpen(V.beat)?'继续':'等她'):'继续');
+ barDefs().forEach(function(d){
+  var btn=document.createElement('button');btn.textContent=d[1];
+  btn.className='hot';btn.dataset.act=d[0];
+  btn.disabled=!(V.mode==='reading'||V.mode==='lookBack');
+  btn.onclick=function(ev){ev.stopPropagation();act(d[0])};
+  bar.appendChild(btn)});
+ var gh=gateHint();
+ if(gh&&Date.now()-V.hintAt>2500)hintEl.textContent=gh}
 function render(){
  var on=GB.active;
  window.__activeMode=on?'multiplayerV5':'solo';
  el.className=on?'on':'';
  document.body.classList.toggle('v5-on',!!on);
  if(!on)return;
- if((GB.phase==='sew'||GB.phase==='read')&&(V._phase==='wait'||V._phase==='done'||!V.started))resetV();
- V._phase=GB.phase;
- var img=window.V5_IMG?(host()?V5_IMG.front:V5_IMG.back):'';
- if(img)bg.style.backgroundImage='url('+img+')';
- if(GB.phase==='wait'){setMode('waiting');hint(host()?'等小听进来。胡同那头,她会走过来。':'等小耳开始。你在背面胡同那头。');
-  bar.innerHTML='';words.innerHTML='';return}
- if(GB.phase==='done'){stopAllSessionAudio();
-  words.innerHTML='<div class="v5w on" style="left:50%;top:30%;transform:translateX(-50%);text-align:center">'+
-   '<div style="font-family:var(--hand);font-size:clamp(30px,8vw,44px);letter-spacing:.4em">第一幕完</div>'+
-   '<div style="margin-top:16px;line-height:2">你们在胡同里相遇了。<br>她缝的字、你选的路、信过的假话,都记下了。<br>先停在这儿,两个人说说话。</div></div>';
-  bar.innerHTML='';hint(GB.dropped?'红线那头断了。回来还在这儿。':'');return}
- renderWords();renderBar();
- var g=gates();
- if(!hintEl.textContent||Date.now()-V.hintAt>7000){
-  if(!g.met)hint(host()?'往胡同深处走,她在那头。点地面走过去。':'往胡同那头走,她在正面走过来。');
-  else if(!g.sewn)hint(host()?'相遇了。等她缝字,针尖会透过来。':'相遇了。缝字给她。');
-  else if(!g.gap)hint(host()?'等她把字缝进缺口。':'缺口缝哪个字,你说了算。');
-  else if(!g.wipe)hint(host()?'擦照片,白斑下面有字。':'等她擦照片,背面会透光。');
-  else if(!g.choice)hint(host()?'做选择。沉默也算。':'等她选。选完回响会过来。');
-  else hint('都做完了。相遇了,停在这儿。');
- }
-}
+ if((GB.phase==='sew'||GB.phase==='read')&&!V.started){resetV();setMode('reading')}
+ if(GB.phase==='wait'){setMode('waiting');
+  whoEl.textContent=host()?'小耳 · 正面':'小听 · 背面';
+  whereEl.textContent='第一幕';peerEl.textContent='';
+  textEl.innerHTML='<p class="dlg">'+(host()?'等小听进来。':'等小耳开始。')+
+   '<br>这一幕,两个人一起读。</p>';V.textSig='wait';
+  walkEl.className='';photoEl.className='';motherEl.className='';
+  hint(host()?'等小听进来。胡同那头,她会过来。':'等小耳开始。你在背面。');
+  V.barSig='';renderBar();return}
+ if(GB.phase==='done'){setMode('chapterEnd');
+  whoEl.textContent=host()?'小耳 · 正面':'小听 · 背面';
+  whereEl.textContent='第一幕完';peerEl.textContent='';
+  textEl.innerHTML='<p class="chapter">第一幕完</p>'+
+   '<p class="dlg">你们读到同一页了。<br>她改慢的字、你沉默掉下去的字、擦出来的「别」,都记下了。<br>先停在这儿,两个人说说话。</p>';
+  V.textSig='done';walkEl.className='';photoEl.className='';motherEl.className='';
+  hint(GB.dropped?'红线那头断了。回来还在这儿。':'');
+  V.barSig='';renderBar();return}
+ if(V.mode==='waiting')setMode('reading');
+ whoEl.textContent=host()?'小耳 · 正面':'小听 · 背面';
+ whereEl.textContent=BEATS[V.beat].name+' · '+(V.page+1)+' / 47';
+ peerEl.textContent=V.peerReady[V.beat]?'她读到位了':
+  (V.peerPage!==V.page?'她在第'+(V.peerPage+1)+'页':'她在同一页');
+ var img='';
+ try{var sc=sceneFor({c:0,from:PAGES[V.page][0]});
+  img=host()?(IMG[sc[0]]||''):(window.V5_IMG?V5_IMG.back:'')}catch(e){}
+ if(img&&bg.dataset.img!==img){bg.dataset.img=img;
+  bg.style.backgroundImage='url('+img+')';
+  bg.classList.remove('push');void bg.offsetWidth;bg.classList.add('push')}
+ renderText();
+ var showWalk=!!BEATS[V.beat].walk;
+ walkEl.className=showWalk?'on':'';
+ if(showWalk){var mid=50;
+  figA.style.left='calc('+mid+'% - '+(V.gapPx/2)+'px)';
+  figB.style.left='calc('+mid+'% + '+(V.gapPx/2)+'px)'}
+ if(V.mode==='photoWipe'||(V.beat===4&&V.wipe>0&&V.wipe<1)){
+  photoEl.className='on';paintPhoto()}
+ else if(V.mode!=='photoWipe')photoEl.className='';
+ if(V.beat>=4&&V.gestured&&soundOn())audPlay('ghost',true,.1);
+ if(BEATS[V.beat].act==='mother'&&!V.mother[V.beat]&&V.mode==='reading')maybeMother();
+ V.barSig='';renderBar()}
+function snapshot(){return{page:V.page,beat:V.beat,myReady:V.myReady,
+ parts:V.parts,motherDone:Object.keys(V.mother),editSlow:V.editSlow?1:0,
+ dropped:V.dropped,bag:V.bag,wipe:V.wipe,confirmMine:V.confirmMine?1:0}}
+window.__v5Snapshot=snapshot;
+function adoptSnap(s){
+ if(!s)return;
+ if(s.beat!=null&&s.beat>V.beat){V.beat=Math.min(7,s.beat);
+  V.page=Math.max(V.page,BEATS[V.beat].from);resetReveal()}
+ if(s.page!=null)V.peerPage=s.page;
+ if(s.myReady)Object.keys(s.myReady).forEach(function(b){V.peerReady[b]=1});
+ if(s.parts)Object.keys(s.parts).forEach(function(k){V.peerParts[k]=1});
+ if(s.motherDone)s.motherDone.forEach(function(b){V.motherPeer[b]=1});
+ if(s.editSlow&&!V.editSlow){V.editSlow=true;V.gapPx=64;V.stepMs=820;V.letterEm=.14;V.textSig=''}
+ if(s.dropped&&!host())V.dropped=s.dropped;
+ if(s.wipe!=null)V.wipe=Math.max(V.wipe,s.wipe);
+ if(s.confirmMine)V.confirmPeer=true;
+ checkGate();render()}
+var lastT=performance.now(),lastSend=0;
+function loop(now){
+ requestAnimationFrame(loop);
+ if(!GB.active)return;
+ var dt=Math.min(.05,(now-lastT)/1000);lastT=now;
+ if(!soundOn())stopAllSessionAudio();
+ if(V.mode==='reading'&&!V.revealDone&&GB.phase!=='wait'&&GB.phase!=='done'){
+  var perChar=V.editSlow?95:52;
+  V.reveal+=dt*1000/perChar;
+  if(V.reveal>=totalChars()){V.revealDone=true;markReady();renderBar()}
+  paintReveal()}
+ if(V.mode==='walking'){
+  if(now>V.walkUntil){setMode('reading');audStop('stepD');audStop('alley');renderBar()}
+  else{audPlay('alley',true,.18);
+   if(now-V.lastStep>V.stepMs){V.lastStep=now;
+    var sa=aud('stepD',false,.5);
+    if(sa&&soundOn()){sa.currentTime=0;sa._lastPlay=Date.now();
+     window.__v5AudioLog.push({k:'stepD',at:Date.now(),stepMs:V.stepMs});
+     sa.play().catch(function(){})}}}}
+ if(V.mode==='sewing'&&sewScene&&!V.peerLook){
+  sewScene.step(dt);
+  var w=innerWidth,h=innerHeight,dpr=Math.min(2,devicePixelRatio||1);
+  if(sewCv.width!==Math.round(w*dpr)){sewCv.width=w*dpr;sewCv.height=h*dpr}
+  var sc2=sewCv.getContext('2d');sc2.setTransform(dpr,0,0,dpr,0,0);
+  sc2.clearRect(0,0,w,h);sewScene.render(sc2,w,h,{hint:true})}
+ if(GB.phase!=='wait'&&GB.phase!=='done'&&now-lastSend>4000){
+  lastSend=now;sendV('page',{page:V.page,beat:V.beat})}}
+requestAnimationFrame(loop);
 var _r=gbRender;gbRender=function(){_r();render()};
 var _h=gbHandle;
 gbHandle=function(m){
  if(m&&m.t==='gb_v5'){
-  if(m.eventId){if(V.seen[m.eventId])return;V.seen[m.eventId]=1} /* 重复事件不重播不记账 */
+  if(m.eventId){if(V.seen[m.eventId])return;V.seen[m.eventId]=1}
   GB.peerAt=Date.now();V.peerAt=Date.now();
-  if(m.kind==='pos'){V.peerX=m.x;
-   if(m.sewn&&!V.sewn){V.sewn=true;V.sewProg=1;hint('她缝完了。字亮了。')}
-   if(m.sewProg!=null)V.sewProg=Math.max(V.sewProg,m.sewProg);
-   if(m.gap&&!V.gap)V.gap=m.gap;
-   if(m.choice&&!V.choice)V.choice=m.choice;
-   if(m.wipe!=null)V.wipe=Math.max(V.wipe,m.wipe);
-   if(m.met)V.met=true;
-   if(m.antonym)V.antonym=m.antonym;
-   if(m.edit)V.edit=m.edit;
-   if(m.node!=null)V.node=Math.max(V.node,m.node);
-   if(m.dropped&&!V.dropped&&!host())V.dropped=m.dropped}
-  else if(m.kind==='met'){V.met=true;hint('相遇了。红线绷紧。')}
-  else if(m.kind==='sewn'){V.sewn=true;V.sewProg=1;sendV('sewnack',{});hint('她缝完了。字亮了。')}
-  else if(m.kind==='sewnack'){if(!V.sewnAck){V.sewnAck=true;hint('她那边亮了。缺口选字,接着做。')}}
-  else if(m.kind==='sewprog'){V.sewProg=Math.max(V.sewProg,m.v||0);
-   if(m.idx&&m.idx>V.stitchHeard){V.stitchHeard=m.idx;audPlay('puncture',false,.3)}
-   hint('她在背面缝。针尖透过来了。')}
-  else if(m.kind==='gap'){V.gap=m.c;hint('她把「'+m.c+'」缝进缺口。句子变了。')}
-  else if(m.kind==='edit'){V.edit={from:m.from,to:m.to};hint('她改了字,渗血。')}
-  else if(m.kind==='choice'){V.choice=m.c;V.echo='—她选了「'+m.c+'」,回响错位。';
-   if(m.drop){V.dropped=m.drop;hint('她沉默。一个字掉下来了,捡它。')}
-   else hint('她选了「'+m.c+'」。')}
-  else if(m.kind==='wipe'){V.wipe=m.v;if(m.v>=1)hint('她擦干净了。背面透光。')}
-  else if(m.kind==='antonym'){V.antonym=m.c;hint('反义翻面:「'+m.c+'」。')}
-  else if(m.kind==='look'){V.peerLook=!!m.on;hint(m.on?'她回望了。针先停住,缝过的还在。':'她不看了。针能动了。')}
-  else if(m.kind==='fake'){fakeEl.textContent=m.text;fakeEl.className='on';
-   hint('一条指引。印刷体。信,点它;不信,别点。');
-   setTimeout(function(){if(fakeEl.className==='on'){fakeEl.className='';
-    sendV('believe',{on:0});hint('你没信它。')}},9000)}
-  else if(m.kind==='believe')hint(m.on?'她信了你的假指引。':'她没信。');
+  if(m.kind==='page'){V.peerPage=m.page||0}
+  else if(m.kind==='ready'){V.peerReady[m.beat]=1;
+   if(m.page!=null)V.peerPage=m.page;hint('她读到位了。')}
+  else if(m.kind==='part'){V.peerParts[m.beat+':'+m.part]=1}
+  else if(m.kind==='motherDone'){V.motherPeer[m.beat]=1;
+   hint('她那边安静下来了。答了什么,听不见。')}
+  else if(m.kind==='edit'){V.editSlow=true;V.gapPx=64;V.stepMs=820;
+   V.letterEm=.14;V.textSig='';
+   hint('她把「快」改成了「慢」。字距拉开,脚步慢下来。')}
+  else if(m.kind==='drop'){if(!host())V.dropped=m.ch;
+   hint('她沉默。一个字掉下来了,捡它。')}
   else if(m.kind==='pick'){V.dropped='';hint('她捡起了掉下去的字。')}
-  else if(m.kind==='fast'){V.sanity=m.sanity;hint('她走太快,众声追上去了。')}
-  else if(m.kind==='node'){V.node=Math.max(V.node,m.node||0);hint('她读到'+BEATS[beatOf(V.node)][2]+'了。')}
+  else if(m.kind==='wipe'){V.wipe=Math.max(V.wipe,m.v||0);
+   if(m.v>=1)hint('她擦干净了。背面透光,是「别」。')}
+  else if(m.kind==='sewprog'){V.sewProg=Math.max(V.sewProg,m.v||0);
+   if(m.idx&&m.idx>V.stitchHeard){V.stitchHeard=m.idx;
+    audPlay('puncture',false,.3)}
+   hint('她在背面缝。针尖透过来了。')}
+  else if(m.kind==='look'){V.peerLook=!!m.on;
+   hint(m.on?'她回望了。针停住,缝过的还在。':'她不看了。针能动了。')}
+  else if(m.kind==='confirm'){V.confirmPeer=true;hint('她停下了。')}
   else if(m.kind==='snapReq'){sendV('snap',snapshot())}
-  else if(m.kind==='snap'){var s=m;V.sewn=!!s.sewn||V.sewn;V.sewProg=Math.max(V.sewProg,s.sewProg||0);
-   if(s.gap)V.gap=s.gap;if(s.choice)V.choice=s.choice;V.wipe=Math.max(V.wipe,s.wipe||0);
-   if(s.met)V.met=true;if(s.antonym)V.antonym=s.antonym;if(s.edit)V.edit=s.edit;
-   if(s.node!=null)V.node=Math.max(V.node,s.node);hint('回来了,还在这儿。')}
+  else if(m.kind==='snap'){adoptSnap(m);hint('回来了,还在这儿。');return}
   else if(m.kind==='done'){finish();return}
-  render();return;
+  checkGate();render();return;
  }
  _h(m);
+ if(m&&(m.t==='gb_start'||m.t==='gb_state')&&GB.phase!=='wait'){
+  if(!V.started){resetV();setMode('reading')}
+  else sendV('snapReq',{});
+  maybeMother();render()}
 };
 window.__v5Render=render;window.__v5Handle=function(m){handle(m)};
+window.__v5Act=act;
 })();
 
 paintDrawer();
